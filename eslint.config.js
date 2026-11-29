@@ -109,8 +109,8 @@ module.exports = [
     },
   },
   {
-    // The preview renderer is kept in one file on purpose.
-    files: ["src/preview-html.js"],
+    // The preview renderer and its panel manager are kept in one file each.
+    files: ["src/preview-html.js", "src/preview.js"],
     rules: {
       "max-lines": [
         "error",

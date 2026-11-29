@@ -101,7 +101,7 @@ function renamedUri(uri, oldUri, newUri) {
  */
 class PreviewManager {
   constructor() {
-    /** @type {Map<string, { panel: vscode.WebviewPanel, uri: vscode.Uri, timer?: NodeJS.Timeout }>} */
+    /** @type {Map<string, { panel: vscode.WebviewPanel, uri: vscode.Uri, timer?: NodeJS.Timeout, watcher?: vscode.Disposable }>} */
     this.previews = new Map();
     this.saves = new UntitledSaveTracker({
       isPreviewed: (uri) => this.previews.has(uri.toString()),
@@ -210,6 +210,61 @@ class PreviewManager {
     this.previews.set(uri.toString(), entry);
     entry.panel.title = previewTitle(uri);
     entry.panel.webview.options = webviewOptions(uri);
+    this.watch(entry);
+  }
+
+  /**
+   * Watch a preview's file on disk. Once its editor tab is closed and VS Code
+   * releases the document, changes made outside the editor, such as by Git
+   * or another tool, raise no document change event.
+   * @param {{ panel: vscode.WebviewPanel, uri: vscode.Uri, timer?: NodeJS.Timeout, watcher?: vscode.Disposable }} entry
+   */
+  watch(entry) {
+    entry.watcher?.dispose();
+    entry.watcher = undefined;
+    const folder = documentFolder(entry.uri);
+    if (!folder) {
+      return;
+    }
+    const watcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(folder, path.posix.basename(entry.uri.path)),
+      false,
+      false,
+      true,
+    );
+    const reload = () => this.scheduleReload(entry);
+    entry.watcher = vscode.Disposable.from(
+      watcher,
+      watcher.onDidChange(reload),
+      watcher.onDidCreate(reload),
+    );
+  }
+
+  /**
+   * Re-render a preview from its file after it changed on disk, unless the
+   * document is open, whose own change event already refreshes the preview.
+   * @param {{ panel: vscode.WebviewPanel, uri: vscode.Uri, timer?: NodeJS.Timeout }} entry
+   */
+  scheduleReload(entry) {
+    const key = entry.uri.toString();
+    if (
+      vscode.workspace.textDocuments.some(
+        (document) => document.uri.toString() === key,
+      )
+    ) {
+      return;
+    }
+    clearTimeout(entry.timer);
+    entry.timer = setTimeout(async () => {
+      try {
+        const document = await vscode.workspace.openTextDocument(entry.uri);
+        if (this.previews.get(key) === entry) {
+          this.render(document, entry.panel);
+        }
+      } catch {
+        // The file can't be read right now; keep the last render.
+      }
+    }, REFRESH_DELAY_MS);
   }
 
   /**
@@ -273,8 +328,10 @@ class PreviewManager {
     const entry = { panel, uri: document.uri };
     this.previews.set(document.uri.toString(), entry);
     panel.title = previewTitle(document.uri);
+    this.watch(entry);
     panel.onDidDispose(() => {
       clearTimeout(entry.timer);
+      entry.watcher?.dispose();
       // Look the preview up by its current file, which may have been renamed.
       const key = entry.uri.toString();
       if (this.previews.get(key) === entry) {
