@@ -7,6 +7,7 @@ const css = require("./preview.css");
 const { analyze } = require("./analyze");
 const { getConfig } = require("./diagnostics");
 const { buildPreviewHtml, relativeImagePath } = require("./preview-html");
+const { UntitledSaveTracker } = require("./untitled-save");
 
 const REFRESH_DELAY_MS = 200;
 const VIEW_TYPE = "designMd.preview";
@@ -102,6 +103,15 @@ class PreviewManager {
   constructor() {
     /** @type {Map<string, { panel: vscode.WebviewPanel, uri: vscode.Uri, timer?: NodeJS.Timeout }>} */
     this.previews = new Map();
+    this.saves = new UntitledSaveTracker({
+      isPreviewed: (uri) => this.previews.has(uri.toString()),
+      onSaved: (untitledUri, document) => {
+        const entry = this.previews.get(untitledUri.toString());
+        if (entry) {
+          this.followSave(entry, document);
+        }
+      },
+    });
     this.subscriptions = [
       vscode.workspace.onDidChangeTextDocument((event) => {
         // Saving fires a change event with no edits; skip the reload.
@@ -118,6 +128,12 @@ class PreviewManager {
         }
       }),
       vscode.workspace.onDidRenameFiles((event) => this.followRenames(event)),
+      vscode.workspace.onDidOpenTextDocument((document) =>
+        this.saves.opened(document),
+      ),
+      vscode.workspace.onDidCloseTextDocument((document) =>
+        this.saves.closed(document),
+      ),
       vscode.window.registerWebviewPanelSerializer(VIEW_TYPE, {
         deserializeWebviewPanel: (panel, state) => this.restore(panel, state),
       }),
@@ -165,12 +181,7 @@ class PreviewManager {
       this.previews.delete(entry.uri.toString());
     }
     for (const { entry, uri } of moved) {
-      this.previews.get(uri.toString())?.panel.dispose();
-      clearTimeout(entry.timer);
-      entry.uri = uri;
-      this.previews.set(uri.toString(), entry);
-      entry.panel.title = previewTitle(uri);
-      entry.panel.webview.options = webviewOptions(uri);
+      this.moveEntry(entry, uri);
     }
     await Promise.all(
       moved.map(async ({ entry }) => {
@@ -184,6 +195,32 @@ class PreviewManager {
         }
       }),
     );
+  }
+
+  /**
+   * Point a preview at a file's new URI. Call after removing it from the map
+   * under its old URI.
+   * @param {{ panel: vscode.WebviewPanel, uri: vscode.Uri, timer?: NodeJS.Timeout }} entry
+   * @param {vscode.Uri} uri
+   */
+  moveEntry(entry, uri) {
+    this.previews.get(uri.toString())?.panel.dispose();
+    clearTimeout(entry.timer);
+    entry.uri = uri;
+    this.previews.set(uri.toString(), entry);
+    entry.panel.title = previewTitle(uri);
+    entry.panel.webview.options = webviewOptions(uri);
+  }
+
+  /**
+   * Follow an untitled file's preview to the file it was saved as.
+   * @param {{ panel: vscode.WebviewPanel, uri: vscode.Uri, timer?: NodeJS.Timeout }} entry
+   * @param {vscode.TextDocument} document
+   */
+  followSave(entry, document) {
+    this.previews.delete(entry.uri.toString());
+    this.moveEntry(entry, document.uri);
+    this.render(document, entry.panel);
   }
 
   /**
