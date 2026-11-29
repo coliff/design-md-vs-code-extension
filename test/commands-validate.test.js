@@ -13,8 +13,18 @@ const { describe, it } = require("node:test");
  * @param {object} [options]
  * @param {object} [options.config]
  * @param {"FileNotFound" | "NoPermissions"} [options.statCode]
+ * @param {string[]} [options.folders] Paths of the open workspace folders.
+ * @param {number} [options.pick] Index of the folder the picker returns, or
+ * -1 to cancel it.
+ * @param {boolean} [options.writeFails] Whether writing a file fails.
  */
-function loadCommands({ config = {}, statCode = "FileNotFound" } = {}) {
+function loadCommands({
+  config = {},
+  folders = ["/ws"],
+  pick = 0,
+  statCode = "FileNotFound",
+  writeFails = false,
+} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "design-md-cmd-"));
   const stubDir = path.join(dir, "node_modules/vscode");
   fs.mkdirSync(stubDir, { recursive: true });
@@ -38,6 +48,7 @@ const state = ${JSON.stringify({
       errors: [],
       executed: [],
       info: [],
+      picks: 0,
       validated: 0,
       warnings: [],
       writeFile: [],
@@ -67,13 +78,14 @@ const gitDocument = {
   uri: { scheme: "git", toString: () => "git:///ws/DESIGN.md" },
 };
 const statCode = ${JSON.stringify(statCode)};
+const folders = ${JSON.stringify(folders)}.map((path) => ({ uri: { path, scheme: "file" } }));
 const api = {
   EndOfLine: { CRLF: 2, LF: 1 },
   FileSystemError,
   Position: class { constructor(line, character) { this.line = line; this.character = character; } },
   Range: class { constructor(start, end) { this.start = start; this.end = end; } },
   Uri: {
-    joinPath: () => ({ path: "/ws/DESIGN.md", scheme: "file" }),
+    joinPath: (base, name) => ({ path: base.path + "/" + name, scheme: "file" }),
     parse: (value) => ({ toString: () => value }),
   },
   WorkspaceEdit: class { replace() { return stub; } },
@@ -88,20 +100,28 @@ const api = {
     showErrorMessage: (message) => { state.errors.push(message); return Promise.resolve(); },
     showInformationMessage: (message) => { state.info.push(message); return Promise.resolve(); },
     showTextDocument: () => Promise.resolve({ edit: () => Promise.resolve(true) }),
+    showWorkspaceFolderPick: () => {
+      state.picks += 1;
+      return Promise.resolve(folders[${pick}]);
+    },
     showWarningMessage: (message) => { state.warnings.push(message); return Promise.resolve(); },
   },
   workspace: {
     applyEdit: () => Promise.resolve(true),
     fs: {
       stat: () => Promise.reject(Object.assign(new FileSystemError("Denied", statCode), { name: "FileSystemError" })),
-      writeFile: (...args) => { state.writeFile.push(args); return Promise.resolve(); },
+      writeFile: (...args) => {
+        if (${writeFails}) return Promise.reject(new FileSystemError("Read-only file system", "NoPermissions"));
+        state.writeFile.push(args);
+        return Promise.resolve();
+      },
     },
     getConfiguration: () => ({
       get: (key, defaultValue) => state.config[key] ?? defaultValue,
     }),
     openTextDocument: (uri) =>
       Promise.resolve(uri?.scheme === "git" ? gitDocument : fileDocument),
-    workspaceFolders: [{ uri: { scheme: "file", path: "/ws" } }],
+    workspaceFolders: folders,
   },
 };
 module.exports = new Proxy(api, {
@@ -169,6 +189,37 @@ describe("New DESIGN.md command stat errors", () => {
     await state.commands.get("designMd.new")();
     assert.equal(state.writeFile.length, 0);
     assert.match(state.errors.join(" "), /Could not access/iu);
+  });
+});
+
+describe("New DESIGN.md command with workspace folders", () => {
+  const written = (state) => state.writeFile.map(([uri]) => uri.path);
+
+  it("writes to the only folder without asking", async () => {
+    const state = loadCommands();
+    await state.commands.get("designMd.new")();
+    assert.equal(state.picks, 0);
+    assert.deepEqual(written(state), ["/ws/DESIGN.md"]);
+  });
+
+  it("asks which folder to use in a multi-root workspace", async () => {
+    const state = loadCommands({ folders: ["/one", "/two"], pick: 1 });
+    await state.commands.get("designMd.new")();
+    assert.equal(state.picks, 1);
+    assert.deepEqual(written(state), ["/two/DESIGN.md"]);
+  });
+
+  it("does nothing when the folder pick is cancelled", async () => {
+    const state = loadCommands({ folders: ["/one", "/two"], pick: -1 });
+    await state.commands.get("designMd.new")();
+    assert.deepEqual(written(state), []);
+    assert.deepEqual(state.errors, []);
+  });
+
+  it("reports a folder that can't be written to", async () => {
+    const state = loadCommands({ writeFails: true });
+    await state.commands.get("designMd.new")();
+    assert.deepEqual(state.errors, ["Could not access DESIGN.md: {0}"]);
   });
 });
 
