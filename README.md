@@ -14,9 +14,9 @@ A DESIGN.md file describes a design system: YAML front matter holds the design t
 - **Validation** with the official [`@google/design.md`](https://www.npmjs.com/package/@google/design.md) linter. Broken token references, missing primary colors, low contrast, unused tokens and out-of-order sections show up in the Problems panel as you type.
 - **Front matter checks** for a missing or empty `name` and duplicate keys (for example the same token twice under `colors`), each flagged on the exact line.
 - **Quick fixes** to add a missing `name` to the front matter and to reorder sections into the spec's canonical order.
-- **Completions** for `{colors.primary}` style token references inside the front matter.
+- **Completions** for `{colors.primary}` style token references inside the front matter and fenced `yaml` code blocks.
 - **Hovers** that show the resolved value of a token reference, with a color swatch for colors.
-- **Color swatches** and a color picker for every hex value in the front matter, including component properties such as `backgroundColor`.
+- **Color swatches** and a color picker for every hex value in the front matter and fenced `yaml` code blocks, including component properties such as `backgroundColor`.
 - **Live preview** with color swatches, typography samples, spacing and radius scales, component previews, the rendered prose and the lint results.
 - **Markdown preview** shows the front matter as a table at the top, with color swatches for hex values, CSS colors, and `{colors.*}` references.
 - **Snippets** for front matter, tokens, components and the standard sections (type `design-`). They're only offered in DESIGN.md files, not in other Markdown files.

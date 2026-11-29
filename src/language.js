@@ -4,7 +4,7 @@ const vscode = require("vscode");
 const { analyze } = require("./analyze");
 const { describeValue, parseHex, swatchDataUri, toHex } = require("./format");
 const { nameInsertionPoint } = require("./frontmatter-rules");
-const { findColorValues, isInFrontMatter, referenceAt } = require("./locate");
+const { findColorValues, isInTokens, referenceAt } = require("./locate");
 const { SNIPPETS, typedSnippetPrefix } = require("./snippets");
 
 const SELECTOR = { language: "markdown", pattern: "**/DESIGN.md" };
@@ -20,7 +20,7 @@ const completionProvider = {
   provideCompletionItems(document, position) {
     const text = document.getText();
     const offset = document.offsetAt(position);
-    if (!isInFrontMatter(text, offset)) {
+    if (!isInTokens(text, offset)) {
       return undefined;
     }
     const linePrefix = document
@@ -97,11 +97,11 @@ const hoverProvider = {
     }
     const value = symbolTableFor(document).get(reference.path);
     /*
-     * Only the front matter holds token references. In the Markdown body,
-     * braces like `{user.name}` in a code sample are not tokens, so only
-     * references that resolve get a hover there.
+     * Only the front matter and fenced YAML blocks hold token references.
+     * Elsewhere, braces like `{user.name}` in a code sample are not tokens,
+     * so only references that resolve get a hover there.
      */
-    if (value === undefined && !isInFrontMatter(text, reference.start)) {
+    if (value === undefined && !isInTokens(text, reference.start)) {
       return undefined;
     }
     const markdown = new vscode.MarkdownString();

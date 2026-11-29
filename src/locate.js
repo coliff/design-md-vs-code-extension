@@ -1,9 +1,15 @@
 "use strict";
 
-const MarkdownIt = require("markdown-it");
-const { isMap, isScalar, parseDocument, visit } = require("yaml");
+const { isMap, isScalar, visit } = require("yaml");
+const {
+  getFrontMatter,
+  isInFrontMatter,
+  isInTokens,
+  isYamlFence,
+  parseBody,
+  parseYamlSources,
+} = require("./yaml-sources");
 
-const FRONT_MATTER = /^---[ \t]*\r?\n(?<body>[\s\S]*?)^---[ \t]*$/mu;
 const REFERENCE = /\{(?<path>[\w-]+(?:\.[\w-]+)+)\}/gu;
 const HEX_COLOR = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/iu;
 const SECTION_ORDER =
@@ -22,37 +28,6 @@ const SECTION_ALIASES = new Map([
   ["Layout & Spacing", "Layout"],
 ]);
 
-const markdown = new MarkdownIt();
-
-/**
- * Locate the YAML front matter block.
- * @param {string} text
- * @returns {{ start: number, end: number, body: string, bodyStart: number, bodyEnd: number } | null}
- */
-function getFrontMatter(text) {
-  const match = FRONT_MATTER.exec(text);
-  if (!match || match.index !== 0) {
-    return null;
-  }
-  const bodyStart = match[0].indexOf("\n") + 1;
-  return {
-    start: 0,
-    end: match[0].length,
-    body: match.groups.body,
-    bodyStart,
-    bodyEnd: bodyStart + match.groups.body.length,
-  };
-}
-
-function parseFrontMatter(text) {
-  const frontMatter = getFrontMatter(text);
-  if (!frontMatter) {
-    return null;
-  }
-  const doc = parseDocument(frontMatter.body, { keepSourceTokens: false });
-  return { doc, frontMatter };
-}
-
 function findPair(map, key) {
   if (!isMap(map)) {
     return undefined;
@@ -62,19 +37,7 @@ function findPair(map, key) {
   );
 }
 
-/**
- * Find the YAML pair for a dotted token path such as `colors.primary`.
- * Returns offsets for the key and for the whole pair (key through value).
- * @param {string} text
- * @param {string} path
- * @returns {{ keyStart: number, keyEnd: number, pairEnd: number } | null}
- */
-function locatePath(text, path) {
-  const parsed = parseFrontMatter(text);
-  if (!parsed) {
-    return null;
-  }
-  const { doc, frontMatter } = parsed;
+function findPathIn(doc, path) {
   let node = doc.contents;
   let pair = null;
   for (const segment of path.split(".")) {
@@ -84,38 +47,31 @@ function locatePath(text, path) {
     }
     node = pair.value;
   }
-  const [keyStart, keyEnd] = pair.key.range;
-  const pairEnd = pair.value?.range ? pair.value.range[1] : keyEnd;
-  return {
-    keyStart: frontMatter.bodyStart + keyStart,
-    keyEnd: frontMatter.bodyStart + keyEnd,
-    pairEnd: frontMatter.bodyStart + pairEnd,
-  };
-}
-
-function lineStarts(text) {
-  const starts = [0];
-  for (let index = text.indexOf("\n"); index !== -1;) {
-    starts.push(index + 1);
-    index = text.indexOf("\n", index + 1);
-  }
-  return starts;
+  return pair;
 }
 
 /**
- * Parse the Markdown after the front matter, so YAML comments and fenced code
- * are never mistaken for headings.
+ * Find the YAML pair for a dotted token path such as `colors.primary`, in the
+ * front matter or a fenced YAML block. Returns offsets for the key and for the
+ * whole pair (key through value).
  * @param {string} text
- * @returns {{ tokens: import("markdown-it").Token[], firstLine: number, starts: number[] }}
+ * @param {string} path
+ * @returns {{ keyStart: number, keyEnd: number, pairEnd: number } | null}
  */
-function parseBody(text) {
-  const frontMatter = getFrontMatter(text);
-  const offset = frontMatter ? frontMatter.end : 0;
-  return {
-    firstLine: text.slice(0, offset).split("\n").length - 1,
-    starts: lineStarts(text),
-    tokens: markdown.parse(text.slice(offset), {}),
-  };
+function locatePath(text, path) {
+  for (const { bodyStart, doc } of parseYamlSources(text)) {
+    const pair = findPathIn(doc, path);
+    if (pair?.key?.range) {
+      const [keyStart, keyEnd] = pair.key.range;
+      const pairEnd = pair.value?.range ? pair.value.range[1] : keyEnd;
+      return {
+        keyStart: bodyStart + keyStart,
+        keyEnd: bodyStart + keyEnd,
+        pairEnd: bodyStart + pairEnd,
+      };
+    }
+  }
+  return null;
 }
 
 function lineRange(text, starts, line) {
@@ -177,11 +133,7 @@ function locateSectionOrder(text, { current, next }, known) {
  */
 function locateCodeBlockKey(text, { block, key }) {
   const { firstLine, starts, tokens } = parseBody(text);
-  const fences = tokens.filter(
-    (token) =>
-      token.type === "fence" &&
-      ["yaml", "yml"].includes(token.info.trim().split(/\s+/u)[0]),
-  );
+  const fences = tokens.filter(isYamlFence);
   const fence = fences[Number(block) - 1];
   if (!fence?.map) {
     return null;
@@ -277,50 +229,36 @@ function referenceAt(text, offset) {
 }
 
 /**
- * List hex color values anywhere in the front matter, including nested
- * component properties such as `components.button.backgroundColor`.
+ * List hex color values anywhere in the front matter or fenced YAML blocks,
+ * including nested component properties such as
+ * `components.button.backgroundColor`.
  * @param {string} text
  * @returns {Array<{ start: number, end: number, hex: string }>}
  */
 function findColorValues(text) {
-  const parsed = parseFrontMatter(text);
-  if (!parsed) {
-    return [];
-  }
-  const { doc, frontMatter } = parsed;
   const results = [];
-  visit(doc, {
-    Scalar(key, node) {
-      if (
-        key === "key" ||
-        typeof node.value !== "string" ||
-        !HEX_COLOR.test(node.value) ||
-        !node.range
-      ) {
-        return;
-      }
-      const raw = frontMatter.body.slice(node.range[0], node.range[1]);
-      const start =
-        frontMatter.bodyStart + node.range[0] + raw.indexOf(node.value);
-      results.push({ start, end: start + node.value.length, hex: node.value });
-    },
-  });
+  for (const { body, bodyStart, doc } of parseYamlSources(text)) {
+    visit(doc, {
+      Scalar(key, node) {
+        if (
+          key === "key" ||
+          typeof node.value !== "string" ||
+          !HEX_COLOR.test(node.value) ||
+          !node.range
+        ) {
+          return;
+        }
+        const raw = body.slice(node.range[0], node.range[1]);
+        const start = bodyStart + node.range[0] + raw.indexOf(node.value);
+        results.push({
+          start,
+          end: start + node.value.length,
+          hex: node.value,
+        });
+      },
+    });
+  }
   return results;
-}
-
-/**
- * Whether an offset falls inside the YAML front matter body.
- * @param {string} text
- * @param {number} offset
- * @returns {boolean}
- */
-function isInFrontMatter(text, offset) {
-  const frontMatter = getFrontMatter(text);
-  return (
-    Boolean(frontMatter) &&
-    offset >= frontMatter.bodyStart &&
-    offset < frontMatter.bodyEnd
-  );
 }
 
 module.exports = {
@@ -328,6 +266,7 @@ module.exports = {
   findColorValues,
   getFrontMatter,
   isInFrontMatter,
+  isInTokens,
   locateFinding,
   locatePath,
   referenceAt,

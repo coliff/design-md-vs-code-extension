@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.7 - 2026-11-29
+
+- **Fixed** tokens defined in fenced `yaml` code blocks instead of the front matter only being partly supported. Problems in those blocks are now shown on the token they're about instead of the first line, and the blocks get color swatches, the color picker, token completions and hovers.
+
 ## 1.0.6 - 2026-11-28
 
 - **Fixed** the DESIGN.md preview no longer updating after its file, or a folder holding it, is renamed or moved. The preview now follows the file, and its tab title shows the new name.
