@@ -1,11 +1,9 @@
 "use strict";
 
-const MarkdownIt = require("markdown-it");
 const { describeValue, formatDimension } = require("./format");
 const { localize } = require("./l10n");
-const { getFrontMatter } = require("./locate");
-
-const markdown = new MarkdownIt({ html: false, linkify: true });
+const { escapeHtml } = require("./escape-html");
+const { relativeImagePath, renderProse } = require("./prose-html");
 
 const SAMPLE_TEXT = "The quick brown fox jumps over the lazy dog 0123456789";
 const WHITE_LUMINANCE = 1;
@@ -13,24 +11,7 @@ const BLACK_LUMINANCE = 0;
 const SEVERITY_CLASS = { error: "fail", info: "info", warning: "warn" };
 const SEVERITY_ORDER = { error: 0, info: 2, warning: 1 };
 
-const HTML_ESCAPES = {
-  '"': "&quot;",
-  "&": "&amp;",
-  "'": "&#39;",
-  "<": "&lt;",
-  ">": "&gt;",
-};
 const HEX_COLOR = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/iu;
-/*
- * Hex, rgb() and hsl() colors in prose. The lookarounds skip parts of words,
- * entities and paths such as "abc#fff" or "page#top-1".
- */
-const PROSE_COLOR =
-  /(?<![\w#&/-])(?:#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})(?![\w-])|(?:rgba?|hsla?)\((?:[\d\s.,/%+-]|deg|g?rad|turn|none){1,60}\))/giu;
-const SWATCH_TOKEN = "design_md_color";
-// A scheme such as `https:` or `data:`, a protocol-relative URL, or an anchor.
-const NON_RELATIVE_SRC = /^(?:[a-z][\w+.-]*:|\/\/|#)/iu;
-
 /*
  * Replacing the webview's HTML on every edit reloads the page, so the script
  * saves the scroll position in the webview state and restores it on load. The
@@ -58,10 +39,6 @@ const PREVIEW_SCRIPT = `(() => {
     }, { passive: true });
   });
 })();`;
-
-function escapeHtml(value) {
-  return String(value).replaceAll(/["&'<>]/gu, (char) => HTML_ESCAPES[char]);
-}
 
 function cssColor(color) {
   return color?.type === "color" && HEX_COLOR.test(color.hex) ? color.hex : "";
@@ -100,6 +77,29 @@ function contrast(luminanceA, luminanceB) {
   const lighter = Math.max(luminanceA, luminanceB);
   const darker = Math.min(luminanceA, luminanceB);
   return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * The relative luminance of a color as it shows over a white (255) or black
+ * (0) background, so a translucent color is measured as it actually looks.
+ * @param {{ r: number, g: number, b: number, a?: number, luminance: number }} color
+ * @param {number} background Each channel of the background, 0 to 255.
+ * @returns {number}
+ */
+function luminanceOver(color, background) {
+  const alpha = color.a ?? 1;
+  if (alpha >= 1) {
+    return color.luminance;
+  }
+  const linear = (channel) => {
+    const value = (alpha * channel + (1 - alpha) * background) / 255;
+    return value <= 0.039_28 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return (
+    0.2126 * linear(color.r) +
+    0.7152 * linear(color.g) +
+    0.0722 * linear(color.b)
+  );
 }
 
 /**
@@ -195,7 +195,7 @@ function renderColors(colors, rules, { contrastBadges }) {
       );
     }
     const badges = contrastBadges
-      ? `<div class="badges">${contrastBadge(localize("on white"), contrast(color.luminance, WHITE_LUMINANCE))}${contrastBadge(localize("on black"), contrast(color.luminance, BLACK_LUMINANCE))}</div>`
+      ? `<div class="badges">${contrastBadge(localize("on white"), contrast(luminanceOver(color, 255), WHITE_LUMINANCE))}${contrastBadge(localize("on black"), contrast(luminanceOver(color, 0), BLACK_LUMINANCE))}</div>`
       : "";
     items.push(`<li class="swatch">
   <div class="chip ${className}" aria-hidden="true">Aa</div>
@@ -447,113 +447,6 @@ function renderReport(report, rules, options) {
       system.components.size,
     ),
   ].join("\n");
-}
-
-/**
- * Split a text token so each color in it becomes a swatch token.
- * @param {import("markdown-it").Token} token
- * @param {import("markdown-it").StateCore} state
- * @returns {import("markdown-it").Token[]}
- */
-function splitColors(token, state) {
-  const tokens = [];
-  let last = 0;
-  for (const match of token.content.matchAll(PROSE_COLOR)) {
-    const text = new state.Token("text", "", 0);
-    text.content = token.content.slice(last, match.index);
-    const swatch = new state.Token(SWATCH_TOKEN, "", 0);
-    [swatch.content] = match;
-    tokens.push(text, swatch);
-    last = match.index + match[0].length;
-  }
-  if (last === 0) {
-    return [token];
-  }
-  const rest = new state.Token("text", "", 0);
-  rest.content = token.content.slice(last);
-  tokens.push(rest);
-  return tokens;
-}
-
-/**
- * Add swatches to plain text, leaving code spans, code blocks and links
- * (including linkified URLs) alone.
- * @param {import("markdown-it").StateCore} state
- */
-function addProseSwatches(state) {
-  for (const block of state.tokens) {
-    if (block.type === "inline" && block.children) {
-      let linkDepth = 0;
-      block.children = block.children.flatMap((token) => {
-        if (token.type === "link_open") {
-          linkDepth += 1;
-        } else if (token.type === "link_close") {
-          linkDepth -= 1;
-        }
-        return token.type === "text" && linkDepth === 0
-          ? splitColors(token, state)
-          : [token];
-      });
-    }
-  }
-}
-
-/**
- * The preview CSP blocks inline styles, so each distinct color gets a class
- * whose rule is added to the nonce-locked stylesheet.
- */
-markdown.core.ruler.push("design_md_prose_swatches", addProseSwatches);
-markdown.renderer.rules[SWATCH_TOKEN] = (...args) => {
-  const [tokens, index, , env] = args;
-  const { content } = tokens[index];
-  if (!env.swatches.has(content)) {
-    env.swatches.set(content, `prose-color-${env.swatches.size}`);
-  }
-  return `<span class="prose-color"><span class="inline-swatch ${env.swatches.get(content)}" aria-hidden="true"></span>${escapeHtml(content)}</span>`;
-};
-
-/**
- * Split a relative image `src` from the prose into a decoded path. Returns
- * null for URLs with a scheme, protocol-relative URLs and anchors, which the
- * webview loads as they are.
- * @param {string} src The `src` attribute, as markdown-it percent-encodes it.
- * @returns {{ path: string, rootRelative: boolean } | null}
- */
-function relativeImagePath(src) {
-  if (!src || NON_RELATIVE_SRC.test(src)) {
-    return null;
-  }
-  const [encoded] = src.split(/[?#]/u);
-  try {
-    const path = decodeURIComponent(encoded);
-    return path ? { path, rootRelative: path.startsWith("/") } : null;
-  } catch {
-    return null;
-  }
-}
-
-const renderImage = markdown.renderer.rules.image;
-markdown.renderer.rules.image = (...args) => {
-  const [tokens, index, , env] = args;
-  const token = tokens[index];
-  const resolved = env.resolveImage?.(token.attrGet("src"));
-  if (resolved) {
-    token.attrSet("src", resolved);
-  }
-  return renderImage(...args);
-};
-
-function renderProse(text, rules, resolveImage) {
-  const frontMatter = getFrontMatter(text);
-  const env = { resolveImage, swatches: new Map() };
-  const prose = markdown.render(
-    frontMatter ? text.slice(frontMatter.end) : text,
-    env,
-  );
-  for (const [color, className] of env.swatches) {
-    rules.push(`.${className} { background: ${color}; }`);
-  }
-  return prose.trim() ? `<section class="card prose">${prose}</section>` : "";
 }
 
 /**

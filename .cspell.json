@@ -5,6 +5,7 @@
     "esbuild",
     "Grotesk",
     "linkify",
+    "lookarounds",
     "nvmrc",
     "Oliff",
     "OVSX",
@@ -12,6 +13,7 @@
     "rgba",
     "RRGGBB",
     "RRGGBBAA",
+    "swatched",
     "unspaced",
     "WCAG",
     "ZIZMOR"

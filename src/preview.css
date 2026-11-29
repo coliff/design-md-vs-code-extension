@@ -368,6 +368,18 @@ code {
   padding: 1px 4px;
 }
 
+.prose .align-center {
+  text-align: center;
+}
+
+.prose .align-left {
+  text-align: left;
+}
+
+.prose .align-right {
+  text-align: right;
+}
+
 .prose-color {
   white-space: nowrap;
 }
