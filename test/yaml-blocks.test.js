@@ -80,4 +80,37 @@ describe("tokens in fenced YAML blocks", () => {
       ["#123456"],
     );
   });
+
+  it("shows YAML syntax errors where they are", () => {
+    const broken = [
+      "---",
+      "name: Brand",
+      "---",
+      "",
+      "```yaml",
+      "colors:",
+      "  primary: [",
+      "```",
+      "",
+    ].join("\n");
+    const [problem] = analyze(broken).problems.filter((item) =>
+      / at line \d+, column \d+/u.test(item.message),
+    );
+    assert.equal(broken.slice(problem.start, problem.end), "primary: [");
+  });
+
+  it("shows front matter syntax errors where they are", () => {
+    const broken = [
+      "---",
+      "name: Brand",
+      "colors:",
+      "\tprimary: '#000000'",
+      "---",
+      "",
+    ].join("\n");
+    const [problem] = analyze(broken).problems.filter((item) =>
+      /^Tabs are not allowed/u.test(item.message),
+    );
+    assert.equal(problem.start, broken.indexOf("\t"));
+  });
 });

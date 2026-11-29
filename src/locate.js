@@ -1,6 +1,6 @@
 "use strict";
 
-const { isMap, isScalar, visit } = require("yaml");
+const { isMap, isScalar, parseDocument, visit } = require("yaml");
 const {
   getFrontMatter,
   isInFrontMatter,
@@ -8,12 +8,14 @@ const {
   isYamlFence,
   parseBody,
   parseYamlSources,
+  yamlSources,
 } = require("./yaml-sources");
 
 const REFERENCE = /\{(?<path>[\w-]+(?:\.[\w-]+)+)\}/gu;
 const HEX_COLOR = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/iu;
 const SECTION_ORDER =
   /^Section '(?<current>.+?)' appears before '(?<next>.+?)'(?:,|$)/u;
+const YAML_ERROR = / at line \d+, column \d+:?$/u;
 const DUPLICATE_SECTION =
   /^Section '(?<key>.+?)' is defined in both .+ and code block (?<block>\d+)\.$/u;
 
@@ -155,6 +157,55 @@ function locateCodeBlockKey(text, { block, key }) {
   return { start, end: start + opening.trimEnd().length };
 }
 
+/**
+ * Find a YAML syntax error such as "Missing closing quote at line 4, column
+ * 7". The linter stops at the first source that fails to parse, and its line
+ * and column count from the start of that source, so parse each source the
+ * same way to find where the error is. The message must match, so a different
+ * error is never shown in the wrong place.
+ * @param {string} text
+ * @param {string} message
+ * @returns {{ start: number, end: number } | null}
+ */
+function locateYamlError(text, message) {
+  const [summary] = message.split("\n");
+  if (!YAML_ERROR.test(summary)) {
+    return null;
+  }
+  for (const { body, bodyStart } of yamlSources(text)) {
+    // The linter parses each source without its final line break.
+    const yaml = body.replace(/\r?\n$/u, "");
+    const [error] = parseDocument(yaml).errors;
+    if (error) {
+      if (error.message.split("\n")[0] !== summary) {
+        return null;
+      }
+      const start = bodyStart + error.pos[0];
+      const end = bodyStart + Math.min(error.pos[1], yaml.length);
+      return end > start ? { start, end } : lineAround(text, start);
+    }
+  }
+  return null;
+}
+
+/**
+ * The text of the line holding an offset, without its indentation, for errors
+ * reported at the end of a line or of the YAML. Null for a blank line.
+ * @param {string} text
+ * @param {number} offset
+ * @returns {{ start: number, end: number } | null}
+ */
+function lineAround(text, offset) {
+  const lineStart = text.lastIndexOf("\n", offset - 1) + 1;
+  const [line] = text.slice(lineStart).split(/\r?\n/u);
+  const content = line.trim();
+  if (!content) {
+    return null;
+  }
+  const start = lineStart + line.indexOf(content);
+  return { start, end: start + content.length };
+}
+
 function fallbackRange(text) {
   if (getFrontMatter(text)) {
     return { start: 0, end: 3 };
@@ -189,6 +240,24 @@ function knownSections(finding) {
 }
 
 /**
+ * Locate a finding with no token path from what its message says.
+ * @param {string} text
+ * @param {{ message: string, rule?: string }} finding
+ * @returns {{ start: number, end: number } | null}
+ */
+function locateMessage(text, finding) {
+  const order = SECTION_ORDER.exec(finding.message);
+  if (order) {
+    return locateSectionOrder(text, order.groups, knownSections(finding));
+  }
+  const duplicate = DUPLICATE_SECTION.exec(finding.message);
+  if (duplicate) {
+    return locateCodeBlockKey(text, duplicate.groups);
+  }
+  return finding.rule ? null : locateYamlError(text, finding.message);
+}
+
+/**
  * Map a linter finding to a text range.
  * @param {string} text
  * @param {{ path?: string, message: string, rule?: string }} finding
@@ -199,12 +268,7 @@ function locateFinding(text, finding) {
   if (location) {
     return locateReference(text, location, finding.message);
   }
-  const order = SECTION_ORDER.exec(finding.message);
-  const duplicate = DUPLICATE_SECTION.exec(finding.message);
-  const range =
-    (order && locateSectionOrder(text, order.groups, knownSections(finding))) ||
-    (duplicate && locateCodeBlockKey(text, duplicate.groups));
-  return range || fallbackRange(text);
+  return locateMessage(text, finding) || fallbackRange(text);
 }
 
 /**

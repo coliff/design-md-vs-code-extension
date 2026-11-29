@@ -189,6 +189,26 @@ function hasYamlError(report) {
 }
 
 /**
+ * The linter's sections, with their content taken from the given text. The
+ * report comes from the text with repeated keys blanked out, so moving its
+ * sections as they are would erase those keys. The blanking keeps every line
+ * break, so each section covers the same lines of the original.
+ * @param {string} text
+ * @param {Array<{ heading: string, content: string }>} sections
+ * @returns {Array<{ heading: string, content: string }>}
+ */
+function sectionsOf(text, sections) {
+  const lines = text.split("\n");
+  let line = 0;
+  return sections.map((item) => {
+    const count = item.content.split("\n").length;
+    const content = lines.slice(line, line + count).join("\n");
+    line += count;
+    return { ...item, content };
+  });
+}
+
+/**
  * Reorder the markdown sections into the spec's canonical order.
  * @param {string} text
  * @param {object} [options]
@@ -214,7 +234,7 @@ function fixSectionOrderText(text, { eol = "\n" } = {}) {
   }
   const result = getLinter().fixSectionOrder({
     content,
-    sections: report.documentSections,
+    sections: sectionsOf(content, report.documentSections),
   });
   if (!result.success || result.fixedContent === content) {
     return null;

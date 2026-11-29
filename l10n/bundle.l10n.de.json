@@ -9,6 +9,7 @@
   "DESIGN.md already exists.": "DESIGN.md ist bereits vorhanden.",
   "DESIGN.md Preview": "DESIGN.md-Vorschau",
   "Duplicate key '{0}' in '{1}'. It is already defined on line {2}.": "Doppelter Schlüssel „{0}“ in „{1}“. Er ist bereits in Zeile {2} definiert.",
+  "Duplicate key '{0}' in the YAML code block. It is already defined on line {1}.": "Doppelter Schlüssel „{0}“ im YAML-Codeblock. Er ist bereits in Zeile {1} definiert.",
   "Duplicate key '{0}' in the front matter. It is already defined on line {1}.": "Doppelter Schlüssel „{0}“ im Front Matter. Er ist bereits in Zeile {1} definiert.",
   "Error": "Fehler",
   "Fail": "Nicht bestanden",

@@ -9,6 +9,7 @@
   "DESIGN.md already exists.": "DESIGN.md は既に存在します。",
   "DESIGN.md Preview": "DESIGN.md プレビュー",
   "Duplicate key '{0}' in '{1}'. It is already defined on line {2}.": "'{1}' のキー '{0}' が重複しています。{2} 行目で既に定義されています。",
+  "Duplicate key '{0}' in the YAML code block. It is already defined on line {1}.": "YAML コードブロックのキー '{0}' が重複しています。{1} 行目で既に定義されています。",
   "Duplicate key '{0}' in the front matter. It is already defined on line {1}.": "フロントマターのキー '{0}' が重複しています。{1} 行目で既に定義されています。",
   "Error": "エラー",
   "Fail": "不合格",

@@ -9,6 +9,7 @@
   "DESIGN.md already exists.": "DESIGN.md esiste già.",
   "DESIGN.md Preview": "Anteprima DESIGN.md",
   "Duplicate key '{0}' in '{1}'. It is already defined on line {2}.": "Chiave '{0}' duplicata in '{1}'. È già definita alla riga {2}.",
+  "Duplicate key '{0}' in the YAML code block. It is already defined on line {1}.": "Chiave '{0}' duplicata nel blocco di codice YAML. È già definita alla riga {1}.",
   "Duplicate key '{0}' in the front matter. It is already defined on line {1}.": "Chiave '{0}' duplicata nel front matter. È già definita alla riga {1}.",
   "Error": "Errore",
   "Fail": "Non superato",
