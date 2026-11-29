@@ -22,6 +22,7 @@
   "Open a DESIGN.md file first.": "先に DESIGN.md ファイルを開いてください。",
   "Preview {0}": "プレビュー {0}",
   "Reorder sections to match the DESIGN.md spec": "DESIGN.md の仕様に合わせてセクションを並べ替える",
+  "Select the folder to create DESIGN.md in": "DESIGN.md を作成するフォルダーを選択してください",
   "Rounded": "角丸",
   "Sections are already in order.": "セクションは既に正しい順序です。",
   "Spacing": "スペーシング",

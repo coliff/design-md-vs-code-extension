@@ -10,6 +10,8 @@
 - **Fixed** color swatches in the DESIGN.md preview's prose for things that aren't colors, such as "issue #123", "#2024" or "#cafe". Short hex codes of only digits or only letters get a swatch only when they repeat one character, like `#000` or `#fff`.
 - **Fixed** **Fix Section Order** leaving no blank line after the moved section when the file doesn't end with a newline.
 - **Fixed** tokens defined in fenced `yaml` code blocks instead of the front matter only being partly supported. Problems in those blocks are now shown on the token they're about instead of the first line, and the blocks get color swatches, the color picker, token completions and hovers.
+- **Fixed** **New DESIGN.md File** always creating the file in the first folder of a multi-root workspace. It now asks which folder to use.
+- **Fixed** **New DESIGN.md File** failing with a generic error in a folder that can't be written to. It now says why the file couldn't be created.
 
 ## 1.0.6 - 2026-11-28
 
