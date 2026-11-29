@@ -10,10 +10,26 @@ const { SNIPPETS, typedSnippetPrefix } = require("./snippets");
 const SELECTOR = { language: "markdown", pattern: "**/DESIGN.md" };
 const OPEN_REFERENCE = /\{(?<partial>[\w.-]*)$/u;
 
-function symbolTableFor(document) {
-  return (
-    analyze(document.getText()).report?.designSystem.symbolTable ?? new Map()
-  );
+/**
+ * The tokens defined in a document. While the YAML can't be read, e.g. right
+ * after typing `"{` before the closing quote, the linter reports no tokens at
+ * all, so read them again without the value on the line being edited or
+ * hovered.
+ * @param {vscode.TextDocument} document
+ * @param {number} line
+ * @returns {Map<string, unknown>}
+ */
+function symbolTableFor(document, line) {
+  const text = document.getText();
+  let result = analyze(text);
+  if (result.yamlError) {
+    const lines = text.split("\n");
+    // Keep the key, so its map isn't left empty, but drop the broken value.
+    const key = /^[^:]*:/u.exec(lines[line] ?? "");
+    lines[line] = key ? `${key[0]} ""` : "";
+    result = analyze(lines.join("\n"));
+  }
+  return result.report?.designSystem.symbolTable ?? new Map();
 }
 
 const completionProvider = {
@@ -36,7 +52,7 @@ const completionProvider = {
     );
     const hasClosingBrace =
       document.lineAt(position.line).text.charAt(position.character) === "}";
-    return [...symbolTableFor(document)].map(([path, value]) => {
+    return [...symbolTableFor(document, position.line)].map(([path, value]) => {
       const isColor = value?.type === "color";
       const item = new vscode.CompletionItem(
         path,
@@ -95,7 +111,7 @@ const hoverProvider = {
     if (!reference) {
       return undefined;
     }
-    const value = symbolTableFor(document).get(reference.path);
+    const value = symbolTableFor(document, position.line).get(reference.path);
     /*
      * Only the front matter and fenced YAML blocks hold token references.
      * Elsewhere, braces like `{user.name}` in a code sample are not tokens,
