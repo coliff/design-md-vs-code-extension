@@ -21,6 +21,15 @@ function documentFolder(uri) {
 }
 
 /**
+ * The preview tab's title, such as "Preview DESIGN.md".
+ * @param {vscode.Uri} uri
+ * @returns {string}
+ */
+function previewTitle(uri) {
+  return vscode.l10n.t("Preview {0}", path.posix.basename(uri.path));
+}
+
+/**
  * Let the webview load local images from the document's folder and the
  * workspace folders, and run the preview's own nonce-locked script.
  * @param {vscode.Uri} uri
@@ -62,6 +71,31 @@ function imageResolver(uri, webview) {
 }
 
 /**
+ * Where a file ends up after a rename or move, or undefined if the change
+ * doesn't touch it. Renaming or moving a folder moves the files inside it.
+ * @param {vscode.Uri} uri
+ * @param {vscode.Uri} oldUri
+ * @param {vscode.Uri} newUri
+ * @returns {vscode.Uri | undefined}
+ */
+function renamedUri(uri, oldUri, newUri) {
+  const file = uri.toString();
+  const from = oldUri.toString();
+  if (file === from) {
+    return newUri;
+  }
+  const folder = from.endsWith("/") ? from : `${from}/`;
+  if (!file.startsWith(folder)) {
+    return undefined;
+  }
+  const segments = file
+    .slice(folder.length)
+    .split("/")
+    .map((segment) => decodeURIComponent(segment));
+  return vscode.Uri.joinPath(newUri, ...segments);
+}
+
+/**
  * Manages one live preview panel per DESIGN.md document.
  */
 class PreviewManager {
@@ -83,6 +117,7 @@ class PreviewManager {
           this.refreshAll();
         }
       }),
+      vscode.workspace.onDidRenameFiles((event) => this.followRenames(event)),
       vscode.window.registerWebviewPanelSerializer(VIEW_TYPE, {
         deserializeWebviewPanel: (panel, state) => this.restore(panel, state),
       }),
@@ -104,6 +139,48 @@ class PreviewManager {
           }
         } catch {
           // The file was deleted or moved; keep showing the last render.
+        }
+      }),
+    );
+  }
+
+  /**
+   * Keep previews following their files when a file, or a folder holding
+   * one, is renamed or moved.
+   * @param {vscode.FileRenameEvent} event
+   * @returns {Promise<void>}
+   */
+  async followRenames(event) {
+    const moved = [];
+    for (const entry of this.previews.values()) {
+      for (const { newUri, oldUri } of event.files) {
+        const uri = renamedUri(entry.uri, oldUri, newUri);
+        if (uri) {
+          moved.push({ entry, uri });
+          break;
+        }
+      }
+    }
+    for (const { entry } of moved) {
+      this.previews.delete(entry.uri.toString());
+    }
+    for (const { entry, uri } of moved) {
+      this.previews.get(uri.toString())?.panel.dispose();
+      clearTimeout(entry.timer);
+      entry.uri = uri;
+      this.previews.set(uri.toString(), entry);
+      entry.panel.title = previewTitle(uri);
+      entry.panel.webview.options = webviewOptions(uri);
+    }
+    await Promise.all(
+      moved.map(async ({ entry }) => {
+        try {
+          const document = await vscode.workspace.openTextDocument(entry.uri);
+          if (this.previews.get(entry.uri.toString()) === entry) {
+            this.render(document, entry.panel);
+          }
+        } catch {
+          // The file can't be read at its new location; keep the last render.
         }
       }),
     );
@@ -156,15 +233,13 @@ class PreviewManager {
    * @param {vscode.WebviewPanel} panel
    */
   track(document, panel) {
-    const key = document.uri.toString();
     const entry = { panel, uri: document.uri };
-    this.previews.set(key, entry);
-    panel.title = vscode.l10n.t(
-      "Preview {0}",
-      path.basename(document.fileName),
-    );
+    this.previews.set(document.uri.toString(), entry);
+    panel.title = previewTitle(document.uri);
     panel.onDidDispose(() => {
       clearTimeout(entry.timer);
+      // Look the preview up by its current file, which may have been renamed.
+      const key = entry.uri.toString();
       if (this.previews.get(key) === entry) {
         this.previews.delete(key);
       }
