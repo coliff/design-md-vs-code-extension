@@ -2,6 +2,7 @@
 
 ## 1.0.7 - 2026-11-29
 
+- **Fixed** the DESIGN.md preview of a new, unsaved file no longer updating once the file is saved. The preview now follows the saved file.
 - **Fixed** false contrast warnings for components with a translucent background or text color, such as `#ffffff1a`. Their contrast depends on what's behind them, so they're no longer checked. The preview's on-white and on-black contrast badges now measure translucent colors as they look over white and black.
 - **Fixed** table column alignment being lost in the DESIGN.md preview.
 - **Fixed** color swatches in the DESIGN.md preview's prose for things that aren't colors, such as "issue #123", "#2024" or "#cafe". Short hex codes of only digits or only letters get a swatch only when they repeat one character, like `#000` or `#fff`.
