@@ -63,7 +63,7 @@ function isYamlFence(token) {
  * The bodies of the fenced YAML code blocks, which can hold tokens instead of
  * (or as well as) the front matter.
  * @param {string} text
- * @returns {Array<{ body: string, bodyStart: number, bodyEnd: number }>}
+ * @returns {Array<{ body: string, bodyStart: number, bodyEnd: number, kind: "fence" }>}
  */
 function yamlFences(text) {
   const { firstLine, starts, tokens } = parseBody(text);
@@ -72,7 +72,12 @@ function yamlFences(text) {
     const lineCount = token.content.split("\n").length - 1;
     const bodyStart = starts[first] ?? text.length;
     const bodyEnd = starts[first + lineCount] ?? text.length;
-    return { body: text.slice(bodyStart, bodyEnd), bodyStart, bodyEnd };
+    return {
+      body: text.slice(bodyStart, bodyEnd),
+      bodyEnd,
+      bodyStart,
+      kind: "fence",
+    };
   });
 }
 
@@ -80,11 +85,14 @@ function yamlFences(text) {
  * Every place tokens can be defined: the front matter, then each fenced YAML
  * block, with offsets of their bodies in the text.
  * @param {string} text
- * @returns {Array<{ body: string, bodyStart: number, bodyEnd: number }>}
+ * @returns {Array<{ body: string, bodyStart: number, bodyEnd: number, kind: "frontMatter" | "fence" }>}
  */
 function yamlSources(text) {
   const frontMatter = getFrontMatter(text);
-  return [...(frontMatter ? [frontMatter] : []), ...yamlFences(text)];
+  return [
+    ...(frontMatter ? [{ ...frontMatter, kind: "frontMatter" }] : []),
+    ...yamlFences(text),
+  ];
 }
 
 function parseYamlSources(text) {

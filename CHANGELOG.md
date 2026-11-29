@@ -2,6 +2,9 @@
 
 ## 1.0.7 - 2026-11-29
 
+- **Fixed** **Fix Section Order** erasing repeated keys in the front matter. They're now kept, so the duplicate-key error still shows what to fix.
+- **Fixed** a duplicate key in a fenced `yaml` code block emptying the DESIGN.md preview and hovers. Like in the front matter, the first definition is used, and each duplicate is reported on its key.
+- **Fixed** YAML syntax errors, such as a missing closing quote or a tab used for indentation, always being shown on the first line. They're now shown on the line with the error.
 - **Fixed** token completions not appearing while typing a quoted reference such as `textColor: "{` before the closing quote is typed. Hovers on references also keep working while the line being edited is incomplete.
 - **Fixed** a single duplicate key in the front matter emptying the DESIGN.md preview and making every token hover say "Unresolved reference". The first definition is used, and the duplicate is still reported as an error.
 - **Fixed** the DESIGN.md preview of a new, unsaved file no longer updating once the file is saved. The preview now follows the saved file.

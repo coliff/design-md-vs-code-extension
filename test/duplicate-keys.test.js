@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { describe, it } = require("node:test");
-const { analyze } = require("../src/analyze");
+const { analyze, fixSectionOrderText } = require("../src/analyze");
 const { withoutDuplicateKeys } = require("../src/frontmatter-rules");
 const template = require("../src/template.md");
 
@@ -90,5 +90,79 @@ describe("analyze with duplicate keys", () => {
       problems.map((problem) => problem.rule),
       ["duplicate-key"],
     );
+  });
+});
+
+describe("duplicate keys in fenced YAML blocks", () => {
+  const text = [
+    "# Brand",
+    "",
+    "```yaml",
+    "name: Brand",
+    "colors:",
+    '  primary: "#000000"',
+    '  primary: "#ffffff"',
+    "name: Again",
+    "```",
+    "",
+  ].join("\n");
+
+  it("still reads the other tokens", () => {
+    const { report } = analyze(text);
+    assert.equal(report.designSystem.name, "Brand");
+    assert.equal(report.designSystem.colors.get("primary").hex, "#000000");
+  });
+
+  it("reports each duplicate on its key", () => {
+    const duplicates = analyze(text).problems.filter(
+      (problem) => problem.rule === "duplicate-key",
+    );
+    assert.deepEqual(
+      duplicates.map((problem) => [
+        text.slice(problem.start, problem.end),
+        problem.message,
+      ]),
+      [
+        [
+          "primary",
+          "Duplicate key 'primary' in 'colors'. It is already defined on line 6.",
+        ],
+        [
+          "name",
+          "Duplicate key 'name' in the YAML code block. It is already defined on line 4.",
+        ],
+      ],
+    );
+    assert.ok(
+      analyze(text).problems.every(
+        (problem) => !/Map keys must be unique/u.test(problem.message),
+      ),
+    );
+  });
+});
+
+describe("Fix Section Order with duplicate keys", () => {
+  it("keeps the repeated keys", () => {
+    const text = [
+      "---",
+      "name: Test",
+      "colors:",
+      '  primary: "#000000"',
+      '  primary: "#ffffff"',
+      "---",
+      "",
+      "## Colors",
+      "",
+      "Color notes.",
+      "",
+      "## Overview",
+      "",
+      "Overview notes.",
+      "",
+    ].join("\n");
+    const fixed = fixSectionOrderText(text);
+    assert.match(fixed, /primary: "#ffffff"/u);
+    assert.ok(fixed.indexOf("## Overview") < fixed.indexOf("## Colors"));
+    assert.equal(fixed.length, text.length);
   });
 });
