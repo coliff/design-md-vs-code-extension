@@ -71,9 +71,34 @@ function analyze(text, { contrastRatio = true } = {}) {
   return { ...result, problems, summary: summarize(problems) };
 }
 
+/*
+ * A 4 or 8 digit hex color, whose last digits are its alpha. The linter
+ * treats translucent colors as opaque when it checks contrast.
+ */
+const ALPHA_HEX =
+  /#(?:[\da-f]{3}(?<short>[\da-f])|[\da-f]{6}(?<long>[\da-f]{2}))(?![\da-f])/giu;
+
+/**
+ * Whether a contrast-ratio message is about a translucent color. Its contrast
+ * depends on whatever is behind it, so the linter's ratio can't be trusted.
+ * @param {string} message
+ * @returns {boolean}
+ */
+function mentionsTranslucentColor(message) {
+  return [...message.matchAll(ALPHA_HEX)].some(({ groups }) =>
+    /[^f]/iu.test(groups.short ?? groups.long),
+  );
+}
+
 function isReportedFinding(finding, hasDuplicates) {
   // The linter's token count is a summary, not something to fix.
   if (finding.rule === "token-summary") {
+    return false;
+  }
+  if (
+    finding.rule === "contrast-ratio" &&
+    mentionsTranslucentColor(finding.message)
+  ) {
     return false;
   }
   return !(hasDuplicates && isUpstreamDuplicateKey(finding));
@@ -147,7 +172,12 @@ function fixSectionOrderText(text, { eol = "\n" } = {}) {
    * content would come back with mixed line endings. Fix it as LF and write
    * the document's own line ending back afterwards.
    */
-  const content = text.replaceAll("\r\n", "\n");
+  const lf = text.replaceAll("\r\n", "\n");
+  /*
+   * The linter joins sections with a single "\n", so a last section with no
+   * final newline would be moved with no blank line after it.
+   */
+  const content = lf.endsWith("\n") ? lf : `${lf}\n`;
   const { report } = analyze(content);
   if (!report) {
     return null;
