@@ -31,6 +31,7 @@ function recordKey(pair, scope) {
     seen.set(name, start);
     return;
   }
+  scope.duplicates?.push(pair);
   const line = lineOf(text, first);
   problems.push({
     start,
@@ -112,6 +113,15 @@ function checkName(map, frontMatter, { nameDefinedElsewhere, problems }) {
   }
 }
 
+function parseFrontMatterDocument(text) {
+  const frontMatter = getFrontMatter(text);
+  if (!frontMatter) {
+    return null;
+  }
+  const doc = parseDocument(frontMatter.body, { uniqueKeys: false });
+  return doc.errors.length > 0 ? null : { doc, frontMatter };
+}
+
 /**
  * Check the YAML front matter for problems the upstream linter does not
  * report: a missing or empty `name`, and duplicate keys at any depth.
@@ -122,14 +132,11 @@ function checkName(map, frontMatter, { nameDefinedElsewhere, problems }) {
  * @returns {import("./analyze").Problem[]}
  */
 function checkFrontMatter(text, { nameDefinedElsewhere = false } = {}) {
-  const frontMatter = getFrontMatter(text);
-  if (!frontMatter) {
+  const parsed = parseFrontMatterDocument(text);
+  if (!parsed) {
     return [];
   }
-  const doc = parseDocument(frontMatter.body, { uniqueKeys: false });
-  if (doc.errors.length > 0) {
-    return [];
-  }
+  const { doc, frontMatter } = parsed;
   const problems = [];
   if (doc.contents === null) {
     checkName(null, frontMatter, { nameDefinedElsewhere, problems });
@@ -145,6 +152,64 @@ function checkFrontMatter(text, { nameDefinedElsewhere = false } = {}) {
     toOffset: (offset) => frontMatter.bodyStart + offset,
   });
   return problems;
+}
+
+/**
+ * The end of a pair, including the `:` of a key with no value.
+ * @param {string[]} chars
+ * @param {import("yaml").Pair} pair
+ * @returns {number}
+ */
+function pairEnd(chars, pair) {
+  const [, keyEnd] = pair.key.range;
+  let end = Math.max(keyEnd, pair.value?.range?.[1] ?? keyEnd);
+  while (end < chars.length && /[ \t:]/u.test(chars[end])) {
+    end += 1;
+  }
+  return end;
+}
+
+function blankPair(chars, pair) {
+  const [start] = pair.key.range;
+  const end = pairEnd(chars, pair);
+  for (let index = start; index < end; index += 1) {
+    if (chars[index] !== "\n" && chars[index] !== "\r") {
+      chars[index] = " ";
+    }
+  }
+}
+
+/**
+ * Blank out every repeated key in the front matter, keeping the first one.
+ * The upstream linter stops reading tokens at a duplicate key, which would
+ * empty the preview, hovers and completions. Each character of a repeated
+ * pair becomes a space, so offsets into the result match the original text.
+ * @param {string} text
+ * @returns {string} The text, unchanged when there are no duplicate keys.
+ */
+function withoutDuplicateKeys(text) {
+  const parsed = parseFrontMatterDocument(text);
+  if (!parsed || !isMap(parsed.doc.contents)) {
+    return text;
+  }
+  const { doc, frontMatter } = parsed;
+  const duplicates = [];
+  findDuplicateKeys(doc.contents, "", {
+    duplicates,
+    problems: [],
+    text,
+    toOffset: (offset) => frontMatter.bodyStart + offset,
+  });
+  if (duplicates.length === 0) {
+    return text;
+  }
+  const chars = frontMatter.body.split("");
+  duplicates.forEach((pair) => blankPair(chars, pair));
+  return (
+    text.slice(0, frontMatter.bodyStart) +
+    chars.join("") +
+    text.slice(frontMatter.bodyEnd)
+  );
 }
 
 /**
@@ -176,4 +241,5 @@ module.exports = {
   checkFrontMatter,
   isUpstreamDuplicateKey,
   nameInsertionPoint,
+  withoutDuplicateKeys,
 };

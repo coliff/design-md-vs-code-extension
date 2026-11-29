@@ -2,6 +2,8 @@
 
 ## 1.0.7 - 2026-11-29
 
+- **Fixed** token completions not appearing while typing a quoted reference such as `textColor: "{` before the closing quote is typed. Hovers on references also keep working while the line being edited is incomplete.
+- **Fixed** a single duplicate key in the front matter emptying the DESIGN.md preview and making every token hover say "Unresolved reference". The first definition is used, and the duplicate is still reported as an error.
 - **Fixed** the DESIGN.md preview of a new, unsaved file no longer updating once the file is saved. The preview now follows the saved file.
 - **Fixed** false contrast warnings for components with a translucent background or text color, such as `#ffffff1a`. Their contrast depends on what's behind them, so they're no longer checked. The preview's on-white and on-black contrast badges now measure translucent colors as they look over white and black.
 - **Fixed** table column alignment being lost in the DESIGN.md preview.

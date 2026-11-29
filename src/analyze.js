@@ -3,6 +3,7 @@
 const {
   checkFrontMatter,
   isUpstreamDuplicateKey,
+  withoutDuplicateKeys,
 } = require("./frontmatter-rules");
 const { locateFinding } = require("./locate");
 
@@ -51,7 +52,7 @@ const cache = new Map();
  * only filter the cached result.
  * @param {string} text
  * @param {AnalyzeOptions} [options]
- * @returns {{ report: import("@google/design.md/linter").LintReport | null, problems: Problem[], summary: Summary }}
+ * @returns {{ report: import("@google/design.md/linter").LintReport | null, problems: Problem[], summary: Summary, yamlError: boolean }}
  */
 function analyze(text, { contrastRatio = true } = {}) {
   let result = cache.get(text);
@@ -137,7 +138,12 @@ function lintText(text) {
 }
 
 function runLint(text) {
-  const { error, report } = lintText(text);
+  /*
+   * Lint with repeated keys blanked out, so one duplicate doesn't hide every
+   * token. Offsets are unchanged, so findings still locate in the original.
+   */
+  const lintable = withoutDuplicateKeys(text);
+  const { error, report } = lintText(lintable);
   const extra = checkFrontMatter(text, {
     nameDefinedElsewhere: Boolean(report?.designSystem.name),
   });
@@ -148,14 +154,38 @@ function runLint(text) {
     ? report.findings
         .filter((finding) => isReportedFinding(finding, hasDuplicates))
         .map((finding) => ({
-          ...locateFinding(text, finding),
+          ...locateFinding(lintable, finding),
           severity: finding.severity,
           message: finding.message,
           rule: finding.rule,
         }))
     : [error];
   const problems = [...extra, ...located];
-  return { problems, report, summary: summarize(problems) };
+  return {
+    problems,
+    report,
+    summary: summarize(problems),
+    yamlError: hasYamlError(report),
+  };
+}
+
+/**
+ * Whether the linter couldn't read the tokens, e.g. while a quote is still
+ * open or a component has no properties yet. It then reports no tokens at
+ * all, rather than the ones defined.
+ * @param {import("@google/design.md/linter").LintReport | null} report
+ * @returns {boolean}
+ */
+function hasYamlError(report) {
+  return (
+    !report ||
+    report.findings.some(
+      (finding) =>
+        !finding.rule &&
+        !finding.path &&
+        / at line \d+|^Unexpected error/u.test(finding.message),
+    )
+  );
 }
 
 /**
