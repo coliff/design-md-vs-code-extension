@@ -1,7 +1,7 @@
 {
   "name": "design-md-vs-code-extension",
   "displayName": "%displayName%",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "repository": {
     "type": "git",
@@ -138,7 +138,7 @@
     }
   },
   "activationEvents": [
-    "workspaceContains:**/DESIGN.md",
+    "workspaceContains:DESIGN.md",
     "onLanguage:markdown",
     "onWebviewPanel:designMd.preview"
   ],

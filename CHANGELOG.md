@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.8 - 2026-11-30
+
+- **Fixed** "Timed out while searching for 'workspaceContains' pattern" messages at startup in large workspaces. The extension now only checks the top level of each workspace folder for a DESIGN.md at startup. It still loads as soon as you open a DESIGN.md or run one of its commands.
+
 ## 1.0.7 - 2026-11-29
 
 - **Fixed** **Fix Section Order** erasing repeated keys in the front matter. They're now kept, so the duplicate-key error still shows what to fix.
