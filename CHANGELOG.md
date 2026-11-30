@@ -10,6 +10,7 @@
 - **Fixed** the DESIGN.md preview of a new, unsaved file no longer updating once the file is saved. The preview now follows the saved file.
 - **Fixed** false contrast warnings for components with a translucent background or text color, such as `#ffffff1a`. Their contrast depends on what's behind them, so they're no longer checked. The preview's on-white and on-black contrast badges now measure translucent colors as they look over white and black.
 - **Fixed** table column alignment being lost in the DESIGN.md preview.
+- **Fixed** the DESIGN.md preview not updating when its file is changed outside the editor, such as by Git or an AI agent, after the file's editor tab was closed.
 - **Fixed** color swatches in the DESIGN.md preview's prose for things that aren't colors, such as "issue #123", "#2024" or "#cafe". Short hex codes of only digits or only letters get a swatch only when they repeat one character, like `#000` or `#fff`.
 - **Fixed** **Fix Section Order** leaving no blank line after the moved section when the file doesn't end with a newline.
 - **Fixed** tokens defined in fenced `yaml` code blocks instead of the front matter only being partly supported. Problems in those blocks are now shown on the token they're about instead of the first line, and the blocks get color swatches, the color picker, token completions and hovers.

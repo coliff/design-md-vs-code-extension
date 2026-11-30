@@ -28,6 +28,7 @@ class Uri {
 const state = { files: new Map(), panels: [], renameListeners: [] };
 const disposable = { dispose() {} };
 const api = {
+  RelativePattern: class {},
   Uri,
   ViewColumn: { Active: -1, Beside: -2 },
   commands: {

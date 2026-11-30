@@ -37,6 +37,7 @@ const api = {
   Diagnostic: class {},
   DiagnosticSeverity: {},
   Range: class {},
+  RelativePattern: class {},
   Uri,
   ViewColumn: { Active: -1, Beside: -2 },
   commands: {
