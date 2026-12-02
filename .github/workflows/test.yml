@@ -9,10 +9,17 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # One run per pull request or branch. A new push to a pull request cancels its older,
+  # now-outdated run; a run on main is never stopped part way.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   run:
     name: Test
     runs-on: ubuntu-slim
+    timeout-minutes: 10
 
     steps:
       - name: Clone repository

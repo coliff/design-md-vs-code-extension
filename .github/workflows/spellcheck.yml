@@ -8,9 +8,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # One run per pull request or branch. A new push to a pull request cancels its older,
+  # now-outdated run; a run on main is never stopped part way.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   spellcheck:
     runs-on: ubuntu-slim
+    timeout-minutes: 5
     if: ${{ github.actor != 'dependabot[bot]' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
