@@ -207,6 +207,22 @@ function pairEnd(chars, pair, offset) {
   return end;
 }
 
+/**
+ * Where the comma after a pair in a flow map, such as `{ a: 1, b: 2 }`, is.
+ * Blanking a pair without it would leave an empty entry, which is invalid
+ * YAML. A trailing comma is valid, so a last pair needs nothing more.
+ * @param {string[]} chars
+ * @param {number} end Where the pair ends.
+ * @returns {number} The comma's index, or -1 when no comma follows the pair.
+ */
+function commaAfter(chars, end) {
+  let index = end;
+  while (index < chars.length && /\s/u.test(chars[index])) {
+    index += 1;
+  }
+  return chars[index] === "," ? index : -1;
+}
+
 function blankPair(chars, pair, offset) {
   const start = offset + pair.key.range[0];
   const end = pairEnd(chars, pair, offset);
@@ -214,6 +230,10 @@ function blankPair(chars, pair, offset) {
     if (chars[index] !== "\n" && chars[index] !== "\r") {
       chars[index] = " ";
     }
+  }
+  const comma = commaAfter(chars, end);
+  if (comma !== -1) {
+    chars[comma] = " ";
   }
 }
 
@@ -227,9 +247,22 @@ function blankPair(chars, pair, offset) {
  * @returns {string} The text, unchanged when there are no duplicate keys.
  */
 function withoutDuplicateKeys(text) {
+  return withoutPairs(text, findDuplicates(text));
+}
+
+/**
+ * Blank out the given pairs of the front matter and fenced YAML blocks. Each
+ * character of a pair becomes a space, so offsets into the result match the
+ * original text.
+ * @param {string} text
+ * @param {Array<{ pairs: import("yaml").Pair[], source: { bodyStart: number } }>} groups
+ * The pairs of each source, with ranges relative to its body.
+ * @returns {string} The text, unchanged when there are no pairs.
+ */
+function withoutPairs(text, groups) {
   const chars = text.split("");
   let changed = false;
-  for (const { pairs, source } of findDuplicates(text)) {
+  for (const { pairs, source } of groups) {
     pairs.forEach((pair) => blankPair(chars, pair, source.bodyStart));
     changed ||= pairs.length > 0;
   }
@@ -266,4 +299,5 @@ module.exports = {
   isUpstreamDuplicateKey,
   nameInsertionPoint,
   withoutDuplicateKeys,
+  withoutPairs,
 };

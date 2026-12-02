@@ -59,6 +59,23 @@ describe("withoutDuplicateKeys", () => {
     assert.match(result, /padding: 8px/u);
     assert.doesNotMatch(result, /16px/u);
   });
+
+  it("blanks the comma after a repeated key in a flow map", () => {
+    const text = doc(
+      "---",
+      "name: Test",
+      "colors: { primary: '#000', primary: '#fff', accent: '#111' }",
+      "---",
+    );
+    const result = withoutDuplicateKeys(text);
+    assert.equal(result.length, text.length);
+    assert.match(result, /\{ primary: '#000',\s+accent: '#111' \}/u);
+    const { report } = analyze(text);
+    assert.deepEqual(
+      [...report.designSystem.colors.keys()],
+      ["primary", "accent"],
+    );
+  });
 });
 
 describe("analyze with duplicate keys", () => {

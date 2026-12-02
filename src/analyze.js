@@ -4,8 +4,10 @@ const {
   checkFrontMatter,
   isUpstreamDuplicateKey,
   withoutDuplicateKeys,
+  withoutPairs,
 } = require("./frontmatter-rules");
 const { locateFinding } = require("./locate");
+const { checkTokenGroups } = require("./token-groups");
 
 let linter = null;
 
@@ -140,13 +142,20 @@ function lintText(text) {
 function runLint(text) {
   /*
    * Lint with repeated keys blanked out, so one duplicate doesn't hide every
-   * token. Offsets are unchanged, so findings still locate in the original.
+   * token, and with groups written as a single value blanked out, so the
+   * linter doesn't report each of their characters. Offsets are unchanged,
+   * so findings still locate in the original.
    */
-  const lintable = withoutDuplicateKeys(text);
+  const deduplicated = withoutDuplicateKeys(text);
+  const tokenGroups = checkTokenGroups(deduplicated);
+  const lintable = withoutPairs(deduplicated, tokenGroups.groups);
   const { error, report } = lintText(lintable);
-  const extra = checkFrontMatter(text, {
-    nameDefinedElsewhere: Boolean(report?.designSystem.name),
-  });
+  const extra = [
+    ...checkFrontMatter(text, {
+      nameDefinedElsewhere: Boolean(report?.designSystem.name),
+    }),
+    ...tokenGroups.problems,
+  ];
   const hasDuplicates = extra.some(
     (problem) => problem.rule === "duplicate-key",
   );
