@@ -1,7 +1,9 @@
 # Changelog
 
-## 1.0.8 - 2026-11-30
+## 1.0.8 - 2026-12-02
 
+- **Fixed** a typography property written directly under `typography:`, such as `font-family: Open Sans`, showing a warning for every character of its value, all on the first line. It's now one error on the key, suggesting to put it inside a named token such as `body` as `fontFamily`.
+- **Fixed** the same per-character warnings for a typography token, a component, or a whole `colors`, `typography`, `rounded`, `spacing` or `components` section written as a single value or a list instead of a group.
 - **Fixed** "Timed out while searching for 'workspaceContains' pattern" messages at startup in large workspaces. The extension now only checks the top level of each workspace folder for a DESIGN.md at startup. It still loads as soon as you open a DESIGN.md or run one of its commands.
 
 ## 1.0.7 - 2026-11-29
