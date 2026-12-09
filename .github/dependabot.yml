@@ -21,4 +21,8 @@ updates:
     cooldown:
       default-days: 7
     versioning-strategy: increase
+    groups:
+      npm:
+        patterns:
+          - "*"
     open-pull-requests-limit: 1
