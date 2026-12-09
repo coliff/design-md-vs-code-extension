@@ -1,4 +1,5 @@
 {
+  "'{0}' has no unit, so it is ignored. Add px, rem or em, such as '{0}px'.": "'{0}' non ha un'unità, quindi viene ignorato. Aggiungi px, rem o em, ad esempio '{0}px'.",
   "'{0}' is a component property, not a component. Put it inside a named component, such as 'button', as '{1}'.": "'{0}' è una proprietà del componente, non un componente. Inseriscila in un componente con nome, come 'button', come '{1}'.",
   "'{0}' is a typography property, not a token. Put it inside a named token, such as 'body', as '{1}'.": "'{0}' è una proprietà tipografica, non un token. Inseriscila in un token con nome, come 'body', come '{1}'.",
   "'{0}' must be a group of tokens, not a single value or list.": "'{0}' deve essere un gruppo di token, non un singolo valore o un elenco.",
