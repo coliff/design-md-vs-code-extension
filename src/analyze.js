@@ -94,7 +94,29 @@ function mentionsTranslucentColor(message) {
   );
 }
 
-function isReportedFinding(finding, hasDuplicates) {
+const MISSING_SECTION = /^No '(?<section>[a-z]+)' section defined\./u;
+
+/**
+ * Whether a missing-section finding is wrong because the section has tokens
+ * the linter leaves out of its scale, such as unitless spacing like
+ * `columns: 12`, which the spec allows.
+ * @param {{ message: string, rule?: string }} finding
+ * @param {import("@google/design.md/linter").LintReport} report
+ * @returns {boolean}
+ */
+function isDefinedSection(finding, report) {
+  const section =
+    finding.rule === "missing-sections" &&
+    MISSING_SECTION.exec(finding.message)?.groups.section;
+  return (
+    Boolean(section) &&
+    [...report.designSystem.symbolTable.keys()].some((path) =>
+      path.startsWith(`${section}.`),
+    )
+  );
+}
+
+function isReportedFinding(finding, { hasDuplicates, report }) {
   // The linter's token count is a summary, not something to fix.
   if (finding.rule === "token-summary") {
     return false;
@@ -103,6 +125,9 @@ function isReportedFinding(finding, hasDuplicates) {
     finding.rule === "contrast-ratio" &&
     mentionsTranslucentColor(finding.message)
   ) {
+    return false;
+  }
+  if (isDefinedSection(finding, report)) {
     return false;
   }
   return !(hasDuplicates && isUpstreamDuplicateKey(finding));
@@ -165,7 +190,9 @@ function runLint(text) {
   );
   const located = report
     ? report.findings
-        .filter((finding) => isReportedFinding(finding, hasDuplicates))
+        .filter((finding) =>
+          isReportedFinding(finding, { hasDuplicates, report }),
+        )
         .map((finding) => ({
           ...locateFinding(lintable, finding),
           severity: finding.severity,

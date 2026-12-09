@@ -182,6 +182,21 @@ function section(title, body, count) {
   return `<section class="card"><h2>${escapeHtml(title)}${counter}</h2>${body}</section>`;
 }
 
+/*
+ * A translucent color shows over a checkerboard, so its transparency is
+ * visible, and gets the sample text that reads best over that light backdrop
+ * rather than over the color on its own.
+ */
+const CHECKERBOARD =
+  "repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 16px 16px";
+
+function chipDeclarations(color, hex) {
+  if ((color.a ?? 1) >= 1) {
+    return `background: ${hex}; color: ${readableText(color.luminance)};`;
+  }
+  return `background: linear-gradient(${hex}, ${hex}), ${CHECKERBOARD}; color: ${readableText(luminanceOver(color, 255))};`;
+}
+
 function renderColors(colors, rules, { contrastBadges }) {
   let index = 0;
   const items = [];
@@ -190,9 +205,7 @@ function renderColors(colors, rules, { contrastBadges }) {
     index += 1;
     const hex = cssColor(color);
     if (hex) {
-      rules.push(
-        `.${className} { background: ${hex}; color: ${readableText(color.luminance)}; }`,
-      );
+      rules.push(`.${className} { ${chipDeclarations(color, hex)} }`);
     }
     const badges = contrastBadges
       ? `<div class="badges">${contrastBadge(localize("on white"), contrast(luminanceOver(color, 255), WHITE_LUMINANCE))}${contrastBadge(localize("on black"), contrast(luminanceOver(color, 0), BLACK_LUMINANCE))}</div>`
@@ -237,14 +250,18 @@ function renderScale(scale, kind, rules) {
     const className = `${kind}-${index}`;
     index += 1;
     const value = cssDimension(dimension);
-    rules.push(
-      kind === "spacing"
-        ? `.${className} { width: ${value}; }`
-        : `.${className} { border-radius: ${value}; }`,
-    );
+    // Spacing can also be a unitless number, such as a column count.
+    if (value) {
+      rules.push(
+        kind === "spacing"
+          ? `.${className} { width: ${value}; }`
+          : `.${className} { border-radius: ${value}; }`,
+      );
+    }
+    const demo = value ? `<div class="${kind}-demo ${className}"></div>` : "";
     items.push(`<li>
-  <div class="${kind}-demo ${className}"></div>
-  <div class="meta"><strong>${escapeHtml(name)}</strong><code>${escapeHtml(value)}</code></div>
+  ${demo}
+  <div class="meta"><strong>${escapeHtml(name)}</strong><code>${escapeHtml(value || describeValue(dimension))}</code></div>
 </li>`);
   }
   return items.length > 0
@@ -413,8 +430,27 @@ function renderLintResults(problems, text) {
   return `<section class="card lint"><h2>${escapeHtml(localize("Lint results"))}${renderCounts(summary)}</h2>${body}</section>`;
 }
 
+/**
+ * The spacing tokens, in the order they are written. The linter leaves
+ * unitless numbers, such as `columns: 12`, out of its spacing scale but keeps
+ * them in the symbol table.
+ * @param {import("@google/design.md/linter").DesignSystemState} system
+ * @returns {Map<string, unknown>}
+ */
+function spacingTokens(system) {
+  const tokens = new Map();
+  for (const [path, value] of system.symbolTable) {
+    if (path.startsWith("spacing.")) {
+      const name = path.slice("spacing.".length);
+      tokens.set(name, system.spacing.get(name) ?? value);
+    }
+  }
+  return tokens;
+}
+
 function renderReport(report, rules, options) {
   const system = report.designSystem;
+  const spacing = spacingTokens(system);
   return [
     `<header><h1>${escapeHtml(system.name ?? "DESIGN.md")}</h1>`,
     system.description
@@ -433,8 +469,8 @@ function renderReport(report, rules, options) {
     ),
     section(
       localize("Spacing"),
-      renderScale(system.spacing, "spacing", rules),
-      system.spacing.size,
+      renderScale(spacing, "spacing", rules),
+      spacing.size,
     ),
     section(
       localize("Rounded"),

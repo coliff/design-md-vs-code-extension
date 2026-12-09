@@ -2,6 +2,8 @@
 
 ## 1.0.9 - Unreleased
 
+- **Fixed** spacing tokens written as unitless numbers, such as `columns: 12`, which the spec allows, being left out of the DESIGN.md preview. A spacing section holding only such tokens no longer reports "No 'spacing' section defined" either.
+- **Improved** translucent color swatches in the DESIGN.md preview, such as `#ffffff1a`. They now show over a checkerboard so their transparency is visible, and the "Aa" sample stays readable in dark themes.
 - **Fixed** a unitless line height such as `lineHeight: 1.5`, which the spec recommends, being ignored. The DESIGN.md preview now applies it, and hovers and completions show it.
 - **Fixed** a font size, letter spacing or `rounded` value written as a plain number, such as `fontSize: 16` or `none: 0`, being ignored without a word, which made references like `{rounded.none}` report that they don't resolve. It's now a warning on the value, suggesting a unit such as `16px`.
 
