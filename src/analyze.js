@@ -8,6 +8,7 @@ const {
 } = require("./frontmatter-rules");
 const { locateFinding } = require("./locate");
 const { checkTokenGroups } = require("./token-groups");
+const { addLineHeights, checkUnitlessNumbers } = require("./unitless-numbers");
 
 let linter = null;
 
@@ -150,11 +151,14 @@ function runLint(text) {
   const tokenGroups = checkTokenGroups(deduplicated);
   const lintable = withoutPairs(deduplicated, tokenGroups.groups);
   const { error, report } = lintText(lintable);
+  const unitless = checkUnitlessNumbers(lintable);
+  addLineHeights(report, unitless.lineHeights);
   const extra = [
     ...checkFrontMatter(text, {
       nameDefinedElsewhere: Boolean(report?.designSystem.name),
     }),
     ...tokenGroups.problems,
+    ...unitless.problems,
   ];
   const hasDuplicates = extra.some(
     (problem) => problem.rule === "duplicate-key",
