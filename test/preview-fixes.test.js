@@ -119,3 +119,53 @@ describe("fixSectionOrderText without a final newline", () => {
     );
   });
 });
+
+describe("unitless spacing and translucent swatches", () => {
+  const text = [
+    "---",
+    "name: Test",
+    "colors:",
+    '  glass: "#ffffff1a"',
+    '  solid: "#1a73e8"',
+    "spacing:",
+    "  columns: 12",
+    "  gutter: 16px",
+    "---",
+    "",
+    "## Overview",
+    "",
+  ].join("\n");
+
+  function html() {
+    const { problems, report } = analyze(text);
+    return buildPreviewHtml({
+      cspSource: "vscode-resource:",
+      css: "",
+      nonce: "n",
+      problems,
+      report,
+      text,
+    });
+  }
+
+  it("doesn't report a spacing section of unitless numbers as missing", () => {
+    const messages = analyze(text).problems.map((problem) => problem.message);
+    assert.ok(!messages.some((message) => message.includes("'spacing'")));
+  });
+
+  it("lists unitless spacing in the preview, in the order written", () => {
+    const output = html();
+    assert.match(output, /<strong>columns<\/strong><code>12<\/code>/u);
+    assert.ok(output.indexOf(">columns<") < output.indexOf(">gutter<"));
+    assert.match(output, /<h2>Spacing <span class="count">2<\/span>/u);
+  });
+
+  it("shows a translucent color over a checkerboard with readable text", () => {
+    const output = html();
+    assert.match(
+      output,
+      /\.color-0 \{ background: linear-gradient\(#ffffff1a, #ffffff1a\), repeating-conic-gradient\([^;]+; color: #000; \}/u,
+    );
+    assert.match(output, /\.color-1 \{ background: #1a73e8; color: #000; \}/u);
+  });
+});
