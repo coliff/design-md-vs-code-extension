@@ -1,2 +1,0 @@
-# Match Black's line length so Black and Ruff format Python the same way.
-line-length = 88
