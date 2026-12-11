@@ -22,8 +22,8 @@ jobs:
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-slim
-    # Each Ollama request can take 5 minutes and is retried on transient errors.
-    timeout-minutes: 20
+    # ubuntu-slim stops every job at 15 minutes, whatever this says.
+    timeout-minutes: 15
     permissions:
       contents: read
       # write lets the review edit its comment and APPROVE clean PRs; approving
@@ -47,8 +47,8 @@ jobs:
           # Optional repo variable to try another Ollama Cloud model (default glm-5.3).
           OLLAMA_MODEL: ${{ vars.OLLAMA_MODEL }}
           # Optional repo variable: comma-separated authors whose clean PRs are
-          # approved (default coliff,dependabot[bot]).
-          AUTO_APPROVE_AUTHORS: ${{ vars.AUTO_APPROVE_AUTHORS }}
+          # approved. An unset variable arrives as "", so the default is set here.
+          AUTO_APPROVE_AUTHORS: ${{ vars.AUTO_APPROVE_AUTHORS || 'coliff,dependabot[bot]' }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
