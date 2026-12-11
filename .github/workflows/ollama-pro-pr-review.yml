@@ -58,12 +58,15 @@ jobs:
           # Passed through env (never inlined in the script) so they can't inject shell.
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          ACTOR: ${{ github.actor }}
         run: |
           set -euo pipefail
 
-          # Dependabot PRs only see Dependabot secrets, so the key can be missing.
-          if [ -z "$OLLAMA_API_KEY" ]; then
-            echo "::notice::OLLAMA_API_KEY is not available to this run; skipping the review."
+          # Dependabot-triggered runs get neither this secret nor a write token, so
+          # the script could only fail. Other runs without the key still reach the
+          # script, so it can mark the old review outdated and drop its approval.
+          if [ -z "$OLLAMA_API_KEY" ] && [ "$ACTOR" = "dependabot[bot]" ]; then
+            echo "::notice::OLLAMA_API_KEY is not available to Dependabot runs; skipping the review."
             exit 0
           fi
 
