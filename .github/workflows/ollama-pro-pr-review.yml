@@ -95,7 +95,7 @@ jobs:
             ":!*.pb.go"
           )
 
-          git diff -U10 "origin/$BASE_REF...HEAD" -- . "${PATHSPECS[@]}" > pr.diff
+          git -c core.quotePath=false diff -U10 "origin/$BASE_REF...HEAD" -- . "${PATHSPECS[@]}" > pr.diff
 
           # Repo guidelines come from the base branch so a PR can't rewrite them.
           for f in AGENTS.md .github/AGENTS.md; do

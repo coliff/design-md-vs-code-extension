@@ -78,7 +78,7 @@ SYSTEM_PROMPT = (
 
 def read_text(path: str) -> str:
     """Read a diff file, replacing undecodable bytes."""
-    with open(path, encoding="utf-8", errors="replace") as f:
+    with open(path, encoding="utf-8", errors="replace", newline="") as f:
         return f.read()
 
 
@@ -90,11 +90,6 @@ def is_added(diff_line: str) -> bool:
 def is_removed(diff_line: str) -> bool:
     """Return True for a removed line inside a hunk."""
     return diff_line.startswith("-")
-
-
-def changed_text(hunk: dict, predicate) -> list[str]:
-    """Return the hunk's lines matching predicate, without trailing whitespace."""
-    return [dl[1:].rstrip() for dl in hunk["lines"] if predicate(dl)]
 
 
 def new_entry(path: str) -> dict:
@@ -133,15 +128,17 @@ def split_file_entries(diff_text: str) -> list[dict]:
 
     Hunk bodies are consumed by the line counts in their headers, so a
     removed line such as "-- x" (shown as "--- x") is never read as a file
-    header. Each entry keeps its hunks, plus the metadata lines for deleted,
-    added, renamed, copied, mode-changed and binary files.
+    header. The diff is split on "\n" only, the way git counts lines. Each
+    entry keeps its hunks, plus the metadata lines for deleted, added,
+    renamed, copied, mode-changed and binary files. A file whose path git
+    quoted gets an empty path, so its hunks never land in another file.
     """
     entries: list[dict] = []
     entry: dict | None = None
     hunk_lines: list[str] | None = None
     old_left = new_left = 0
 
-    for diff_line in diff_text.splitlines():
+    for diff_line in diff_text.split("\n"):
         if hunk_lines is not None and (old_left > 0 or new_left > 0):
             hunk_lines.append(diff_line)
             old_left, new_left = count_hunk_line(diff_line, old_left, new_left)
@@ -151,9 +148,9 @@ def split_file_entries(diff_text: str) -> list[dict]:
             continue
 
         hunk_lines = None
-        m = DIFF_GIT_RE.match(diff_line)
-        if m:
-            entry = new_entry(m.group(2))
+        if diff_line.startswith("diff --git "):
+            m = DIFF_GIT_RE.match(diff_line)
+            entry = new_entry(m.group(2) if m else "")
             entries.append(entry)
             continue
         if entry is None:
@@ -183,7 +180,17 @@ def is_whitespace_only(hunk: dict) -> bool:
     Nothing else is treated as formatting: indentation, spaces inside a line,
     quotes and semicolons can all change behavior.
     """
-    return changed_text(hunk, is_added) == changed_text(hunk, is_removed)
+    old_side: list[str] = []
+    new_side: list[str] = []
+    for diff_line in hunk["lines"]:
+        if diff_line.startswith("\\"):
+            continue
+        text = diff_line[1:].rstrip()
+        if not is_added(diff_line):
+            old_side.append(text)
+        if not is_removed(diff_line):
+            new_side.append(text)
+    return old_side == new_side
 
 
 def is_reviewable(hunk: dict) -> bool:
@@ -203,6 +210,8 @@ def annotate_diff(raw_diff: str) -> tuple[str, dict[str, set[int]], list[str]]:
 
     for entry in split_file_entries(raw_diff):
         file_path = entry["path"]
+        if not file_path:
+            continue
         kept_hunks = [h for h in entry["hunks"] if is_reviewable(h)]
         if entry["binary"]:
             binary_files.append(file_path)
