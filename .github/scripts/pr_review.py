@@ -8,12 +8,27 @@ import time
 import urllib.error
 import urllib.request
 
-HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+HUNK_RE = re.compile(
+    r"^@@ -\d+(?:,(?P<old>\d+))? \+(?P<start>\d+)(?:,(?P<new>\d+))? @@"
+)
+DIFF_GIT_RE = re.compile(r"^diff --git a/(.*) b/(.*)$")
+META_PREFIXES = (
+    "new file mode",
+    "deleted file mode",
+    "old mode",
+    "new mode",
+    "rename from",
+    "rename to",
+    "copy from",
+    "copy to",
+    "Binary files",
+    "GIT binary patch",
+)
+BINARY_PREFIXES = ("Binary files", "GIT binary patch")
 FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
-FILE_BOUNDARY_PREFIXES = ("+++ ", "--- ", "diff --git ")
 
 NO_DIFF_MESSAGE = "No reviewable diff after excluding lockfiles and generated files."
-STYLE_ONLY_MESSAGE = "Only style/formatting changes remain; skipping review."
+STYLE_ONLY_MESSAGE = "Only trailing-whitespace changes remain; skipping review."
 DEFAULT_SUMMARY = "Automated Ollama Pro review completed."
 DEFAULT_MODEL = "glm-5.3"
 # Written by the workflow from the base branch's AGENTS.md files.
@@ -39,8 +54,9 @@ DEFAULT_APPROVE_AUTHORS = "coliff,dependabot[bot]"
 SYSTEM_PROMPT = (
     "You are a senior code reviewer. Inspect the annotated git diff where [LN] "
     "marks the exact line number in the new file (RIGHT side of the diff). "
-    "Lockfiles, generated files, and formatting/style-only changes have already "
-    "been filtered out. "
+    "Lockfiles, generated files, and trailing-whitespace-only changes have "
+    'already been filtered out. Metadata lines such as "rename from" or '
+    '"deleted file mode" describe file-level changes. '
     "Return ONLY valid JSON matching this schema with no markdown fences:\n"
     '{"verdict":"clean or issues","summary":"short overall summary","comments":'
     '[{"path":"file/path","line":12,"body":"what is wrong and why it matters",'
@@ -66,73 +82,94 @@ def read_text(path: str) -> str:
         return f.read()
 
 
-def normalize_style_token(s: str) -> str:
-    """Strip whitespace, quote style and semicolons so style-only edits compare equal."""
-    s = re.sub(r"\s+", "", s)
-    s = s.replace("'", '"').replace(";", "")
-    return s
-
-
 def is_added(diff_line: str) -> bool:
-    """Return True for an added line, excluding the +++ file header."""
-    return diff_line.startswith("+") and not diff_line.startswith("+++")
+    """Return True for an added line inside a hunk."""
+    return diff_line.startswith("+")
 
 
 def is_removed(diff_line: str) -> bool:
-    """Return True for a removed line, excluding the --- file header."""
-    return diff_line.startswith("-") and not diff_line.startswith("---")
+    """Return True for a removed line inside a hunk."""
+    return diff_line.startswith("-")
 
 
-def normalized_lines(hunk: dict, predicate) -> list[str]:
-    """Normalize the hunk lines matching predicate, dropping ones that end up empty."""
-    result = []
-    for diff_line in hunk["lines"]:
-        if predicate(diff_line):
-            norm = normalize_style_token(diff_line[1:])
-            if norm:
-                result.append(norm)
-    return result
+def changed_text(hunk: dict, predicate) -> list[str]:
+    """Return the hunk's lines matching predicate, without trailing whitespace."""
+    return [dl[1:].rstrip() for dl in hunk["lines"] if predicate(dl)]
 
 
-def split_file_hunks(diff_text: str) -> dict[str, list[dict]]:
-    """Split a unified diff into hunks, keyed by the new file path."""
-    files: dict[str, list[dict]] = {}
-    current_file = None
-    current_hunk: dict | None = None
+def new_entry(path: str) -> dict:
+    """Start a file entry of a parsed diff."""
+    return {"path": path, "hunks": [], "meta": [], "binary": False}
+
+
+def count_hunk_line(diff_line: str, old_left: int, new_left: int) -> tuple[int, int]:
+    """Return the old and new line counts left in a hunk after one body line."""
+    if diff_line.startswith("\\"):
+        return old_left, new_left
+    if diff_line.startswith("-"):
+        return old_left - 1, new_left
+    if diff_line.startswith("+"):
+        return old_left, new_left - 1
+    return old_left - 1, new_left - 1
+
+
+def apply_header_line(entry: dict, diff_line: str) -> None:
+    """Record a file header or metadata line that sits outside any hunk."""
+    if diff_line.startswith("+++ "):
+        target = diff_line[4:].strip()
+        if target.startswith("b/"):
+            entry["path"] = target[2:]
+        return
+    if diff_line.startswith("--- "):
+        return
+    if diff_line.startswith(META_PREFIXES):
+        entry["meta"].append(diff_line)
+        if diff_line.startswith(BINARY_PREFIXES):
+            entry["binary"] = True
+
+
+def split_file_entries(diff_text: str) -> list[dict]:
+    """Split a unified diff into one entry per file.
+
+    Hunk bodies are consumed by the line counts in their headers, so a
+    removed line such as "-- x" (shown as "--- x") is never read as a file
+    header. Each entry keeps its hunks, plus the metadata lines for deleted,
+    added, renamed, copied, mode-changed and binary files.
+    """
+    entries: list[dict] = []
+    entry: dict | None = None
+    hunk_lines: list[str] | None = None
+    old_left = new_left = 0
 
     for diff_line in diff_text.splitlines():
-        if diff_line.startswith("+++ b/"):
-            current_file = diff_line[6:].strip()
-            files.setdefault(current_file, [])
-            current_hunk = None
+        if hunk_lines is not None and (old_left > 0 or new_left > 0):
+            hunk_lines.append(diff_line)
+            old_left, new_left = count_hunk_line(diff_line, old_left, new_left)
             continue
-        if diff_line.startswith(FILE_BOUNDARY_PREFIXES):
-            current_file = None
-            current_hunk = None
+        if hunk_lines is not None and diff_line.startswith("\\"):
+            hunk_lines.append(diff_line)
             continue
 
-        if current_file is None:
-            continue
-
-        m = HUNK_RE.match(diff_line)
+        hunk_lines = None
+        m = DIFF_GIT_RE.match(diff_line)
         if m:
-            current_hunk = {
-                "header": diff_line,
-                "start_new": int(m.group(1)),
-                "lines": [],
-            }
-            files[current_file].append(current_hunk)
-        elif current_hunk is not None:
-            current_hunk["lines"].append(diff_line)
+            entry = new_entry(m.group(2))
+            entries.append(entry)
+            continue
+        if entry is None:
+            continue
+        h = HUNK_RE.match(diff_line)
+        if h:
+            old_left = int(h["old"]) if h["old"] is not None else 1
+            new_left = int(h["new"]) if h["new"] is not None else 1
+            hunk_lines = []
+            entry["hunks"].append(
+                {"header": diff_line, "start_new": int(h["start"]), "lines": hunk_lines}
+            )
+            continue
+        apply_header_line(entry, diff_line)
 
-    return files
-
-
-def hunk_style_signature(hunk: dict) -> str:
-    """Build a whitespace/style-insensitive signature of a hunk's changes."""
-    added = normalized_lines(hunk, is_added)
-    removed = normalized_lines(hunk, is_removed)
-    return f"ADD:{'|'.join(added)}||DEL:{'|'.join(removed)}"
+    return entries
 
 
 def has_changes(hunk: dict) -> bool:
@@ -140,48 +177,51 @@ def has_changes(hunk: dict) -> bool:
     return any(is_added(dl) or is_removed(dl) for dl in hunk["lines"])
 
 
-def is_style_only(hunk: dict, no_ws_sigs: set[str]) -> bool:
-    """Return True when a hunk only changes whitespace, quotes or semicolons."""
-    if hunk_style_signature(hunk) not in no_ws_sigs:
-        return False
-    return normalized_lines(hunk, is_added) == normalized_lines(hunk, is_removed)
+def is_whitespace_only(hunk: dict) -> bool:
+    """Return True when a hunk only changes trailing whitespace.
 
-
-def is_reviewable(hunk: dict, no_ws_sigs: set[str]) -> bool:
-    """Return True when a hunk has changes beyond whitespace and style."""
-    return has_changes(hunk) and not is_style_only(hunk, no_ws_sigs)
-
-
-def annotate_diff(raw_diff: str, no_ws_diff: str) -> tuple[str, dict[str, set[int]]]:
-    """Annotate reviewable hunks with new-file line numbers.
-
-    Returns the annotated diff and, for each file, the line numbers that
-    can carry an inline review comment.
+    Nothing else is treated as formatting: indentation, spaces inside a line,
+    quotes and semicolons can all change behavior.
     """
-    raw_files = split_file_hunks(raw_diff)
-    no_ws_files = split_file_hunks(no_ws_diff)
+    return changed_text(hunk, is_added) == changed_text(hunk, is_removed)
 
+
+def is_reviewable(hunk: dict) -> bool:
+    """Return True when a hunk has changes beyond trailing whitespace."""
+    return has_changes(hunk) and not is_whitespace_only(hunk)
+
+
+def annotate_diff(raw_diff: str) -> tuple[str, dict[str, set[int]], list[str]]:
+    """Annotate the diff with new-file line numbers.
+
+    Returns the annotated diff, the line numbers that can carry an inline
+    review comment for each file, and the binary files the model can't see.
+    """
     valid_lines_by_file: dict[str, set[int]] = {}
+    binary_files: list[str] = []
     annotated_lines: list[str] = []
 
-    for file_path, hunks in raw_files.items():
-        no_ws_sigs = {hunk_style_signature(h) for h in no_ws_files.get(file_path, [])}
-        kept_hunks = [h for h in hunks if is_reviewable(h, no_ws_sigs)]
-
-        if not kept_hunks:
+    for entry in split_file_entries(raw_diff):
+        file_path = entry["path"]
+        kept_hunks = [h for h in entry["hunks"] if is_reviewable(h)]
+        if entry["binary"]:
+            binary_files.append(file_path)
+        if not kept_hunks and not entry["meta"]:
             continue
 
         valid_lines = valid_lines_by_file.setdefault(file_path, set())
         annotated_lines.append(f"diff --git a/{file_path} b/{file_path}")
-        annotated_lines.append(f"--- a/{file_path}")
-        annotated_lines.append(f"+++ b/{file_path}")
+        annotated_lines.extend(f"       {meta}" for meta in entry["meta"])
+        if kept_hunks:
+            annotated_lines.append(f"--- a/{file_path}")
+            deleted = any(m.startswith("deleted file mode") for m in entry["meta"])
+            annotated_lines.append("+++ /dev/null" if deleted else f"+++ b/{file_path}")
 
         for hunk in kept_hunks:
             annotated_lines.append(hunk["header"])
             new_line = hunk["start_new"]
             for diff_line in hunk["lines"]:
                 if diff_line.startswith("\\"):
-                    # "\ No newline at end of file" is not a line of either file.
                     annotated_lines.append(f"       {diff_line}")
                 elif is_removed(diff_line):
                     annotated_lines.append(f"[DEL ] {diff_line}")
@@ -190,7 +230,7 @@ def annotate_diff(raw_diff: str, no_ws_diff: str) -> tuple[str, dict[str, set[in
                     annotated_lines.append(f"[L{new_line}] {diff_line}")
                     new_line += 1
 
-    return "\n".join(annotated_lines), valid_lines_by_file
+    return "\n".join(annotated_lines), valid_lines_by_file, binary_files
 
 
 def build_user_message(annotated_diff: str, guidelines: str) -> str:
@@ -686,7 +726,6 @@ def main() -> None:
     api_key = os.environ.get("OLLAMA_API_KEY", "").strip()
     model = os.environ.get("OLLAMA_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     raw_diff = read_text("pr.diff")
-    no_ws_diff = read_text("pr-no-ws.diff")
 
     existing = find_comment()
 
@@ -697,15 +736,15 @@ def main() -> None:
         )
         return
 
-    if not raw_diff.strip() or not no_ws_diff.strip():
+    if not raw_diff.strip():
         print(NO_DIFF_MESSAGE)
-        mark_not_reviewed(existing, NO_DIFF_MESSAGE)
+        not_reviewed(existing, NO_DIFF_MESSAGE)
         return
 
-    annotated_diff, valid_lines_by_file = annotate_diff(raw_diff, no_ws_diff)
-    if not valid_lines_by_file:
+    annotated_diff, valid_lines_by_file, binary_files = annotate_diff(raw_diff)
+    if not annotated_diff:
         print(STYLE_ONLY_MESSAGE)
-        mark_not_reviewed(existing, STYLE_ONLY_MESSAGE)
+        not_reviewed(existing, STYLE_ONLY_MESSAGE)
         return
 
     guidelines = read_text(GUIDELINES_FILE) if os.path.exists(GUIDELINES_FILE) else ""
@@ -717,19 +756,38 @@ def main() -> None:
         not_reviewed(existing, "the Ollama request failed (see the workflow log).")
         raise
     findings = build_findings(parsed, valid_lines_by_file)
-    post_review(existing, parsed, findings, truncated, model)
+    notes = partial_review_notes(truncated, binary_files)
+    post_review(existing, parsed, findings, notes, model)
+
+
+def partial_review_notes(truncated: bool, binary_files: list[str]) -> list[str]:
+    """Explain which parts of the diff were not reviewed, if any."""
+    notes = []
+    if truncated:
+        notes.append(
+            f"The diff was longer than {MAX_DIFF_CHARS:,} characters, so only "
+            "the first part was reviewed. This PR will not be auto-approved."
+        )
+    if binary_files:
+        listed = ", ".join(f"`{path}`" for path in binary_files[:10])
+        more = f" and {len(binary_files) - 10} more" if len(binary_files) > 10 else ""
+        notes.append(
+            f"Binary files can't be reviewed: {listed}{more}. "
+            "This PR will not be auto-approved."
+        )
+    return notes
 
 
 def post_review(
     existing: dict | None,
     parsed: dict,
     findings: list[dict],
-    truncated: bool,
+    notes: list[str],
     model: str,
 ) -> None:
     """Post the review comment and approve the PR when the review is clean."""
-    # A truncated diff was only partly reviewed, so it is never clean.
-    clean = is_clean_review(parsed, findings) and not truncated
+    # A truncated diff or a binary file was only partly reviewed, so it is never clean.
+    clean = is_clean_review(parsed, findings) and not notes
     summary = str(parsed.get("summary", DEFAULT_SUMMARY)).strip() or DEFAULT_SUMMARY
     summary = no_mentions(summary)
     if parsed.get("unparsed"):
@@ -737,11 +795,8 @@ def post_review(
             "The model's reply wasn't valid JSON, so it's shown as-is:\n\n"
             f"~~~\n{summary}\n~~~"
         )
-    if truncated:
-        summary += (
-            f"\n\n> The diff was longer than {MAX_DIFF_CHARS:,} characters, so only "
-            "the first part was reviewed. This PR will not be auto-approved."
-        )
+    for note in notes:
+        summary += f"\n\n> {note}"
 
     previous = decode_state((existing or {}).get("body") or "")
     resolved = find_resolved(previous, findings)
