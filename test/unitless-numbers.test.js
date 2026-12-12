@@ -105,6 +105,27 @@ describe("unitless numbers", () => {
     );
   });
 
+  it("warns on a component dimension with no unit", () => {
+    const text = doc(
+      "colors:",
+      '  primary: "#1a73e8"',
+      "components:",
+      "  button:",
+      '    backgroundColor: "{colors.primary}"',
+      "    padding: 16",
+      "    rounded: 4px",
+      "    size: 40",
+      "    height: 40",
+      "    width: 120",
+    );
+    assert.deepEqual(
+      unitlessProblems(text).map((problem) =>
+        text.slice(problem.start, problem.end),
+      ),
+      ["16", "40", "40", "120"],
+    );
+  });
+
   it("leaves quoted values, dimensions and spacing numbers alone", () => {
     const text = doc(
       "typography:",

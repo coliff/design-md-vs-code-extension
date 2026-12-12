@@ -11,6 +11,13 @@ const { yamlSources } = require("./yaml-sources");
  * reference to `{rounded.none}` says it doesn't resolve.
  */
 const TYPOGRAPHY_DIMENSIONS = new Set(["fontSize", "letterSpacing"]);
+const COMPONENT_DIMENSIONS = new Set([
+  "height",
+  "padding",
+  "rounded",
+  "size",
+  "width",
+]);
 
 function keyName(pair) {
   return isScalar(pair.key) ? String(pair.key.value) : null;
@@ -70,7 +77,18 @@ function checkRounded(map, scope) {
   }
 }
 
+function checkComponents(map, scope) {
+  for (const component of isMap(map) ? map.items : []) {
+    for (const pair of isMap(component.value) ? component.value.items : []) {
+      if (COMPONENT_DIMENSIONS.has(keyName(pair)) && isNumber(pair.value)) {
+        reportUnitless(pair, scope);
+      }
+    }
+  }
+}
+
 const SECTION_CHECKS = new Map([
+  ["components", checkComponents],
   ["rounded", checkRounded],
   ["typography", checkTypography],
 ]);
@@ -79,8 +97,8 @@ const SECTION_CHECKS = new Map([
  * Find numbers written without quotes where the upstream linter expects a
  * dimension, in the front matter and each fenced YAML block. Unitless line
  * heights are valid, so they are returned to be added to the report. A font
- * size, letter spacing or rounded level needs a unit, so it gets a warning on
- * its value.
+ * size, letter spacing, rounded level or component dimension, such as
+ * `padding: 16`, needs a unit, so it gets a warning on its value.
  * @param {string} text
  * @returns {{ problems: import("./analyze").Problem[], lineHeights: Map<string, number> }}
  */

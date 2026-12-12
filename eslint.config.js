@@ -109,8 +109,8 @@ module.exports = [
     },
   },
   {
-    // The preview renderer and its panel manager are kept in one file each.
-    files: ["src/preview-html.js", "src/preview.js"],
+    // The preview renderer, its panel manager and the finding locator are kept in one file each.
+    files: ["src/locate.js", "src/preview-html.js", "src/preview.js"],
     rules: {
       "max-lines": [
         "error",

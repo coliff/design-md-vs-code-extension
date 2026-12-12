@@ -1,6 +1,6 @@
 "use strict";
 
-const { isMap, isScalar, parseDocument, visit } = require("yaml");
+const { isMap, isScalar, isSeq, parseDocument, visit } = require("yaml");
 const {
   getFrontMatter,
   isInFrontMatter,
@@ -18,6 +18,24 @@ const SECTION_ORDER =
 const YAML_ERROR = / at line \d+, column \d+:?$/u;
 const DUPLICATE_SECTION =
   /^Section '(?<key>.+?)' is defined in both .+ and code block (?<block>\d+)\.$/u;
+
+/*
+ * Findings about the `omitted` list name the section they're about in their
+ * path or message, but their path stops at the list.
+ */
+const OMISSION_SECTION = new Map([
+  ["declared-omission", ({ path }) => path?.replace(/^omitted\./u, "")],
+  [
+    "redundant-omission",
+    ({ message }) =>
+      /^(?<section>\S+) listed in omitted/u.exec(message)?.groups.section,
+  ],
+  [
+    "unknown-omission",
+    ({ message }) =>
+      /'(?<section>.+)' in omitted key$/u.exec(message)?.groups.section,
+  ],
+]);
 
 /**
  * Section headings the spec accepts in place of a canonical name, copied from
@@ -70,6 +88,44 @@ function locatePath(text, path) {
         keyStart: bodyStart + keyStart,
         keyEnd: bodyStart + keyEnd,
         pairEnd: bodyStart + pairEnd,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * The section name an `omitted` entry gives, as a plain string or as
+ * `section:` in a map, with its YAML node.
+ * @param {unknown} item
+ * @returns {import("yaml").Scalar | undefined}
+ */
+function omissionNode(item) {
+  const node = isMap(item) ? findPair(item, "section")?.value : item;
+  return isScalar(node) && typeof node.value === "string" ? node : undefined;
+}
+
+/**
+ * Find the entry of the `omitted` list a finding is about. The linter
+ * compares section names ignoring case.
+ * @param {string} text
+ * @param {{ message: string, path?: string, rule?: string }} finding
+ * @returns {{ start: number, end: number } | null}
+ */
+function locateOmission(text, finding) {
+  const section = OMISSION_SECTION.get(finding.rule)?.(finding)?.toLowerCase();
+  if (!section) {
+    return null;
+  }
+  for (const { bodyStart, doc } of parseYamlSources(text)) {
+    const list = findPair(doc.contents, "omitted")?.value;
+    const node = (isSeq(list) ? list.items : [])
+      .map(omissionNode)
+      .find((item) => item?.range && item.value.toLowerCase() === section);
+    if (node) {
+      return {
+        start: bodyStart + node.range[0],
+        end: bodyStart + node.range[1],
       };
     }
   }
@@ -264,6 +320,10 @@ function locateMessage(text, finding) {
  * @returns {{ start: number, end: number }}
  */
 function locateFinding(text, finding) {
+  const omission = locateOmission(text, finding);
+  if (omission) {
+    return omission;
+  }
   const location = finding.path && locatePath(text, finding.path);
   if (location) {
     return locateReference(text, location, finding.message);
