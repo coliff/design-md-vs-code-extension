@@ -2,6 +2,10 @@
 
 ## 1.0.9 - Unreleased
 
+- **Fixed** a component dimension written as a plain number, such as `padding: 16` or `height: 40`, being ignored by the DESIGN.md preview without a word. It's now a warning on the value, suggesting a unit such as `16px`.
+- **Fixed** a component's `size` being ignored by the DESIGN.md preview. It now sets the sample's height and width, unless `height` or `width` is also given.
+- **Fixed** tokens that reference another token, such as `link: "{colors.primary}"`, being moved to the end of their section in the DESIGN.md preview. They now show where they're written.
+- **Fixed** problems about the `omitted` list, such as an unknown section name, being shown on the first line or on the `omitted` key. They're now shown on the entry they're about.
 - **Fixed** spacing tokens written as unitless numbers, such as `columns: 12`, which the spec allows, being left out of the DESIGN.md preview. A spacing section holding only such tokens no longer reports "No 'spacing' section defined" either.
 - **Improved** translucent color swatches in the DESIGN.md preview, such as `#ffffff1a`. They now show over a checkerboard so their transparency is visible, and the "Aa" sample stays readable in dark themes.
 - **Fixed** a unitless line height such as `lineHeight: 1.5`, which the spec recommends, being ignored. The DESIGN.md preview now applies it, and hovers and completions show it.

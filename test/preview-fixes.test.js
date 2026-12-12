@@ -183,3 +183,51 @@ describe("unitless spacing and translucent swatches", () => {
     assert.match(output, /\.color-1 \{ background: #1a73e8; color: #000; \}/u);
   });
 });
+
+describe("preview component sizes and token order", () => {
+  it("sizes a component from its size unless height or width is set", () => {
+    const html = render(
+      [
+        "---",
+        "name: Test",
+        "components:",
+        "  avatar:",
+        "    size: 40px",
+        "  chip:",
+        "    size: 32px",
+        "    width: 96px",
+        "---",
+        "",
+      ].join("\n"),
+    );
+    assert.match(
+      html,
+      /\.component-0 \{ min-height: 40px; min-width: 40px; \}/u,
+    );
+    assert.match(
+      html,
+      /\.component-1 \{ min-height: 32px; min-width: 96px; \}/u,
+    );
+  });
+
+  it("keeps tokens that reference another token in their written place", () => {
+    const html = render(
+      [
+        "---",
+        "name: Test",
+        "colors:",
+        '  link: "{colors.primary}"',
+        '  primary: "#1a73e8"',
+        "rounded:",
+        '  button: "{rounded.md}"',
+        "  md: 8px",
+        "---",
+        "",
+      ].join("\n"),
+    );
+    const names = [...html.matchAll(/<strong>(?<name>[^<]+)<\/strong>/gu)].map(
+      (match) => match.groups.name,
+    );
+    assert.deepEqual(names, ["link", "primary", "button", "md"]);
+  });
+});

@@ -83,6 +83,50 @@ describe("locateFinding", () => {
     });
     assert.equal(doc.slice(range.start, range.end), "Colors");
   });
+
+  it("finds the entry of the omitted list a finding is about", () => {
+    const text = [
+      "---",
+      "name: Test",
+      "omitted:",
+      "  - spacing",
+      "  - section: Colors",
+      "    reason: Brand colors only",
+      '  - "shadows"',
+      "colors:",
+      '  primary: "#000"',
+      "---",
+      "",
+    ].join("\n");
+    const located = (finding) => {
+      const range = locateFinding(text, finding);
+      return text.slice(range.start, range.end);
+    };
+    assert.equal(
+      located({
+        message: "spacing intentionally omitted",
+        path: "omitted.spacing",
+        rule: "declared-omission",
+      }),
+      "spacing",
+    );
+    assert.equal(
+      located({
+        message: "colors listed in omitted but colors tokens are defined",
+        path: "omitted",
+        rule: "redundant-omission",
+      }),
+      "Colors",
+    );
+    assert.equal(
+      located({
+        message: "unknown section name 'shadows' in omitted key",
+        path: "omitted",
+        rule: "unknown-omission",
+      }),
+      '"shadows"',
+    );
+  });
 });
 
 describe("referenceAt", () => {

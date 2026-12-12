@@ -309,11 +309,12 @@ function componentDeclarations(properties) {
   if (typography?.type === "typography") {
     declarations.push(...typographyDeclarations(typography));
   }
+  // `size` sets both, unless `height` or `width` is given.
   for (const [key, property] of [
     ["rounded", "border-radius"],
     ["padding", "padding"],
-    ["height", "min-height"],
-    ["width", "min-width"],
+    [dimension("height") ? "height" : "size", "min-height"],
+    [dimension("width") ? "width" : "size", "min-width"],
   ]) {
     if (dimension(key)) {
       declarations.push(`${property}: ${dimension(key)};`);
@@ -431,26 +432,33 @@ function renderLintResults(problems, text) {
 }
 
 /**
- * The spacing tokens, in the order they are written. The linter leaves
- * unitless numbers, such as `columns: 12`, out of its spacing scale but keeps
- * them in the symbol table.
+ * A section's tokens in the order they are written. The linter adds tokens
+ * that reference another token, such as `link: "{colors.primary}"`, after
+ * the others, but its symbol table keeps the written order. It also leaves
+ * unitless spacing, such as `columns: 12`, out of its spacing scale, so
+ * `fallback` keeps those from the symbol table.
  * @param {import("@google/design.md/linter").DesignSystemState} system
+ * @param {"colors" | "rounded" | "spacing" | "typography"} name
+ * @param {boolean} [fallback] Keep tokens the section's scale left out.
  * @returns {Map<string, unknown>}
  */
-function spacingTokens(system) {
-  const tokens = new Map();
-  for (const [path, value] of system.symbolTable) {
-    if (path.startsWith("spacing.")) {
-      const name = path.slice("spacing.".length);
-      tokens.set(name, system.spacing.get(name) ?? value);
-    }
-  }
-  return tokens;
+function writtenOrder(system, name, fallback = false) {
+  const scale = system[name];
+  const written = [...system.symbolTable]
+    .filter(([path]) => path.startsWith(`${name}.`))
+    .map(([path, value]) => [path.slice(name.length + 1), value])
+    .filter(([token]) => fallback || scale.has(token))
+    .map(([token, value]) => [token, scale.get(token) ?? value]);
+  // A repeated key keeps its first position, so this only adds what's missing.
+  return new Map([...written, ...scale]);
 }
 
 function renderReport(report, rules, options) {
   const system = report.designSystem;
-  const spacing = spacingTokens(system);
+  const colors = writtenOrder(system, "colors");
+  const typography = writtenOrder(system, "typography");
+  const spacing = writtenOrder(system, "spacing", true);
+  const rounded = writtenOrder(system, "rounded");
   return [
     `<header><h1>${escapeHtml(system.name ?? "DESIGN.md")}</h1>`,
     system.description
@@ -459,13 +467,13 @@ function renderReport(report, rules, options) {
     "</header>",
     section(
       localize("Colors"),
-      renderColors(system.colors, rules, options),
-      system.colors.size,
+      renderColors(colors, rules, options),
+      colors.size,
     ),
     section(
       localize("Typography"),
-      renderTypography(system.typography, rules),
-      system.typography.size,
+      renderTypography(typography, rules),
+      typography.size,
     ),
     section(
       localize("Spacing"),
@@ -474,8 +482,8 @@ function renderReport(report, rules, options) {
     ),
     section(
       localize("Rounded"),
-      renderScale(system.rounded, "rounded", rules),
-      system.rounded.size,
+      renderScale(rounded, "rounded", rules),
+      rounded.size,
     ),
     section(
       localize("Components"),
