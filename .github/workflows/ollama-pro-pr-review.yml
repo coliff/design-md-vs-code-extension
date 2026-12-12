@@ -96,7 +96,6 @@ jobs:
           )
 
           git diff -U10 "origin/$BASE_REF...HEAD" -- . "${PATHSPECS[@]}" > pr.diff
-          git diff -U10 -w "origin/$BASE_REF...HEAD" -- . "${PATHSPECS[@]}" > pr-no-ws.diff
 
           # Repo guidelines come from the base branch so a PR can't rewrite them.
           for f in AGENTS.md .github/AGENTS.md; do
@@ -124,9 +123,10 @@ jobs:
       pull-requests: write
     steps:
       - name: Enable auto-merge
-        run: gh pr merge "$PR_URL" --auto --squash
+        run: gh pr merge "$PR_URL" --auto --squash --match-head-commit "$HEAD_SHA"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           # Same token as the Auto-merge workflow: with AUTO_MERGE_TOKEN the merge
           # also starts the push workflows on main.
           GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || github.token }}
