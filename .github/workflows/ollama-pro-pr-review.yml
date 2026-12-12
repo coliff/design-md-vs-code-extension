@@ -2,7 +2,8 @@
 name: PR Review (Ollama Pro)
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    # Drafts are skipped to save tokens; marking one ready starts its review.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -15,9 +16,13 @@ concurrency:
 jobs:
   inline-review:
     # Fork PRs get neither the Ollama secret nor a write token, so skip them.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # pull_request (not pull_request_target) is deliberate: it never hands the
+    # secret to code from a fork.
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-slim
-    # Two 300s Ollama attempts at most, plus checkout and GitHub calls.
+    # ubuntu-slim stops every job at 15 minutes, whatever this says.
     timeout-minutes: 15
     permissions:
       contents: read
@@ -41,17 +46,41 @@ jobs:
           OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
           # Optional repo variable to try another Ollama Cloud model (default glm-5.3).
           OLLAMA_MODEL: ${{ vars.OLLAMA_MODEL }}
+          # Optional repo variable: comma-separated authors whose clean PRs are
+          # approved. An unset variable arrives as "", so the default is set here.
+          AUTO_APPROVE_AUTHORS: ${{ vars.AUTO_APPROVE_AUTHORS || 'coliff,dependabot[bot]' }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          # Passed through env (never inlined in the script) so they can't inject shell.
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          ACTOR: ${{ github.actor }}
         run: |
           set -euo pipefail
 
+          # Dependabot-triggered runs get neither this secret nor a write token, so
+          # the script could only fail. Other runs without the key still reach the
+          # script, so it can mark the old review outdated and drop its approval.
+          if [ -z "$OLLAMA_API_KEY" ] && [ "$ACTOR" = "dependabot[bot]" ]; then
+            echo "::notice::OLLAMA_API_KEY is not available to Dependabot runs; skipping the review."
+            exit 0
+          fi
+
           PATHSPECS=(
             ":!package-lock.json"
+            ":!pnpm-lock.yaml"
+            ":!yarn.lock"
+            ":!bun.lock"
+            ":!bun.lockb"
+            ":!Cargo.lock"
+            ":!Gemfile.lock"
+            ":!poetry.lock"
+            ":!Pipfile.lock"
+            ":!composer.lock"
             ":!go.sum"
             ":!dist/**"
             ":!build/**"
@@ -78,16 +107,16 @@ jobs:
             fi
           done > guidelines.md
 
-          python3 .github/scripts/pr_review.py
+          # Run the review script from the base branch too, so a PR can't change
+          # how it is reviewed or approved.
+          git show "origin/$BASE_REF:.github/scripts/pr_review.py" > "$RUNNER_TEMP/pr_review.py"
+          python3 "$RUNNER_TEMP/pr_review.py"
 
   # Approvals made with GITHUB_TOKEN don't start the Auto-merge workflow, so a
   # clean, approved review turns on auto-merge here instead.
   auto-merge:
     needs: inline-review
-    if: >-
-      needs.inline-review.outputs.approved == 'true' &&
-      !github.event.pull_request.draft &&
-      github.event.pull_request.head.repo.full_name == github.repository
+    if: needs.inline-review.outputs.approved == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
