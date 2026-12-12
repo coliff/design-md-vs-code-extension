@@ -11,7 +11,8 @@ import urllib.request
 HUNK_RE = re.compile(
     r"^@@ -\d+(?:,(?P<old>\d+))? \+(?P<start>\d+)(?:,(?P<new>\d+))? @@"
 )
-DIFF_GIT_RE = re.compile(r"^diff --git a/(.*) b/(.*)$")
+DIFF_GIT_RE = re.compile(r"^diff --git a/(.*) b/\1$")
+TRAILING_WS_RE = re.compile(r"[ \t]+(\r?)$")
 META_PREFIXES = (
     "new file mode",
     "deleted file mode",
@@ -118,6 +119,10 @@ def apply_header_line(entry: dict, diff_line: str) -> None:
     if diff_line.startswith("--- "):
         return
     if diff_line.startswith(META_PREFIXES):
+        if diff_line.startswith(("rename to ", "copy to ")):
+            target = diff_line.split(" ", 2)[2].strip()
+            if not target.startswith('"'):
+                entry["path"] = target
         entry["meta"].append(diff_line)
         if diff_line.startswith(BINARY_PREFIXES):
             entry["binary"] = True
@@ -131,7 +136,9 @@ def split_file_entries(diff_text: str) -> list[dict]:
     header. The diff is split on "\n" only, the way git counts lines. Each
     entry keeps its hunks, plus the metadata lines for deleted, added,
     renamed, copied, mode-changed and binary files. A file whose path git
-    quoted gets an empty path, so its hunks never land in another file.
+    quoted keeps an empty path, so its hunks never land in another file. The
+    path comes from "diff --git" only when both sides match, otherwise from
+    "+++ b/", "rename to" or "copy to".
     """
     entries: list[dict] = []
     entry: dict | None = None
@@ -150,7 +157,7 @@ def split_file_entries(diff_text: str) -> list[dict]:
         hunk_lines = None
         if diff_line.startswith("diff --git "):
             m = DIFF_GIT_RE.match(diff_line)
-            entry = new_entry(m.group(2) if m else "")
+            entry = new_entry(m.group(1) if m else "")
             entries.append(entry)
             continue
         if entry is None:
@@ -185,7 +192,7 @@ def is_whitespace_only(hunk: dict) -> bool:
     for diff_line in hunk["lines"]:
         if diff_line.startswith("\\"):
             continue
-        text = diff_line[1:].rstrip()
+        text = TRAILING_WS_RE.sub(r"\1", diff_line[1:])
         if not is_added(diff_line):
             old_side.append(text)
         if not is_removed(diff_line):
@@ -222,7 +229,8 @@ def annotate_diff(raw_diff: str) -> tuple[str, dict[str, set[int]], list[str]]:
         annotated_lines.append(f"diff --git a/{file_path} b/{file_path}")
         annotated_lines.extend(f"       {meta}" for meta in entry["meta"])
         if kept_hunks:
-            annotated_lines.append(f"--- a/{file_path}")
+            added = any(m.startswith("new file mode") for m in entry["meta"])
+            annotated_lines.append("--- /dev/null" if added else f"--- a/{file_path}")
             deleted = any(m.startswith("deleted file mode") for m in entry["meta"])
             annotated_lines.append("+++ /dev/null" if deleted else f"+++ b/{file_path}")
 
