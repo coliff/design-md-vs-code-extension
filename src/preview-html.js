@@ -58,11 +58,26 @@ function cssDimension(dimension) {
 /**
  * Sanitize a font family list and add a generic fallback, so a font that is
  * not installed falls back to sans-serif rather than the browser's serif.
+ * Letters from any script are kept, so names such as "Söhne" or "游ゴシック"
+ * still apply. A quote with no partner is dropped, as an unclosed string would
+ * swallow the rest of the stylesheet.
  * @param {string | undefined} family
  * @returns {string}
  */
 function cssFontFamily(family) {
-  const safe = family ? family.replaceAll(/[^\w\s,'"-]/gu, "").trim() : "";
+  let safe = family
+    ? family.replaceAll(/[^\p{L}\p{M}\p{N}\s,'"_-]/gu, "").trim()
+    : "";
+  for (const quote of ["'", '"']) {
+    if (safe.split(quote).length % 2 === 0) {
+      safe = safe.replaceAll(quote, "");
+    }
+  }
+  safe = safe
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean)
+    .join(", ");
   if (!safe) {
     return "";
   }

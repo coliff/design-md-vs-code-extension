@@ -1,11 +1,11 @@
 "use strict";
 
-const { parse } = require("yaml");
+const { isMap, isScalar, parseDocument, visit } = require("yaml");
 
 const COLOR_LENGTH = 64;
 const DESIGN_MD = /(?:^|[/\\])DESIGN\.md$/u;
 const FRONT_MATTER_TOKEN = "front_matter";
-const FUNCTION_COLOR = /^(?:rgba?|hsla?)\([0-9.%a-z\s,/]+\)$/iu;
+const FUNCTION_COLOR = /^(?:rgba?|hsla?)\([\d.%a-z\s,/+-]+\)$/iu;
 const HEX_COLOR = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/iu;
 const HTML_ESCAPES = {
   '"': "&quot;",
@@ -135,9 +135,41 @@ function renderRoot(data, token) {
     : "";
 }
 
+/**
+ * Drop each repeated key, keeping its first definition, as the rest of the
+ * extension does. Otherwise one duplicate would replace the whole table with
+ * a YAML error, while the Problems panel already reports it.
+ * @param {import("yaml").Document} doc
+ */
+function removeDuplicateKeys(doc) {
+  visit(doc, {
+    Map(_key, map) {
+      const seen = new Set();
+      map.items = map.items.filter((pair) => {
+        if (!isScalar(pair.key)) {
+          return true;
+        }
+        const name = String(pair.key.value);
+        if (seen.has(name)) {
+          return false;
+        }
+        seen.add(name);
+        return true;
+      });
+    },
+  });
+}
+
 function parseYaml(source) {
   try {
-    return { data: parse(source) };
+    const doc = parseDocument(source, { uniqueKeys: false });
+    if (doc.errors.length > 0) {
+      return { error: doc.errors[0].message };
+    }
+    if (isMap(doc.contents)) {
+      removeDuplicateKeys(doc);
+    }
+    return { data: doc.toJS() };
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }
