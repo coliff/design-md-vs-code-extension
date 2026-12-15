@@ -211,8 +211,7 @@ function runLint(text) {
 
 /**
  * Whether the linter couldn't read the tokens, e.g. while a quote is still
- * open or a component has no properties yet. It then reports no tokens at
- * all, rather than the ones defined.
+ * open. It then reports no tokens at all, rather than the ones defined.
  * @param {import("@google/design.md/linter").LintReport | null} report
  * @returns {boolean}
  */

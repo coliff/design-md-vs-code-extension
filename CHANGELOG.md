@@ -2,6 +2,9 @@
 
 ## 1.0.9 - Unreleased
 
+- **Fixed** a typography token or component with no properties yet, such as `card:` while it's being typed, emptying the DESIGN.md preview and hovers and showing "Unexpected error during model building" on the first line. It's now a warning on its key, and the other tokens are still read.
+- **Fixed** a typography token's `fontFeature` and `fontVariation` being ignored by the DESIGN.md preview. The sample text now uses them, and they're listed with the token's other properties.
+- **Fixed** `oklch()`, `oklab()`, `lab()`, `lch()` and `hwb()` colors getting no swatch in the DESIGN.md preview's prose or in the front matter table of VS Code's Markdown preview.
 - **Fixed** font names with letters outside A to Z, such as `Söhne` or `游ゴシック`, being mangled in the DESIGN.md preview, so the sample text didn't use the font. A font list holding a name written only in such letters lost its whole `font-family`.
 - **Fixed** a font family with an unmatched quote, such as `Font'Name`, breaking the styles of every typography sample and component after it in the DESIGN.md preview.
 - **Fixed** a repeated key in the front matter replacing the whole front matter table in VS Code's Markdown preview with a YAML error. Like the rest of the extension, the table now uses the first definition, and the duplicate is still reported in the Problems panel.

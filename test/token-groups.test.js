@@ -136,9 +136,51 @@ describe("checkTokenGroups", () => {
     }
   });
 
-  it("leaves an empty token alone while it is being typed", () => {
+  it("warns once about a token or component with no properties yet", () => {
+    const text = doc(
+      "colors:",
+      '  primary: "#1a73e8"',
+      "typography:",
+      "  body:",
+      "  label:",
+      "    fontFamily: Inter",
+      "components:",
+      "  card:",
+      "  button:",
+      '    backgroundColor: "{colors.primary}"',
+    );
+    const { problems, report } = analyze(text);
+    const empty = problems.filter((problem) => problem.rule === "empty-group");
     assert.deepEqual(
-      checkTokenGroups(doc("typography:", "  body:")).problems,
+      empty.map((problem) => [
+        text.slice(problem.start, problem.end),
+        problem.severity,
+        problem.message,
+      ]),
+      [
+        [
+          "body",
+          "warning",
+          "Typography token 'body' has no properties yet. Add some, such as fontFamily and fontSize.",
+        ],
+        [
+          "card",
+          "warning",
+          "Component 'card' has no properties yet. Add some, such as backgroundColor and textColor.",
+        ],
+      ],
+    );
+    // The other tokens are still read, instead of a model building error.
+    assert.ok(
+      !problems.some((problem) => /Unexpected error/u.test(problem.message)),
+    );
+    assert.deepEqual([...report.designSystem.typography.keys()], ["label"]);
+    assert.deepEqual([...report.designSystem.components.keys()], ["button"]);
+  });
+
+  it("leaves an empty token section alone while it is being typed", () => {
+    assert.deepEqual(
+      checkTokenGroups(doc("typography:", "components:")).problems,
       [],
     );
   });
