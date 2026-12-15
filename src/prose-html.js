@@ -7,11 +7,12 @@ const { getFrontMatter } = require("./locate");
 const markdown = new MarkdownIt({ html: false, linkify: true });
 
 /*
- * Hex, rgb() and hsl() colors in prose. The lookarounds skip parts of words,
- * entities and paths such as "abc#fff" or "page#top-1".
+ * Hex, rgb(), hsl(), hwb(), lab(), lch(), oklab() and oklch() colors in
+ * prose. The lookarounds skip parts of words, entities and paths such as
+ * "abc#fff" or "page#top-1".
  */
 const PROSE_COLOR =
-  /(?<![\w#&/-])(?:#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})(?![\w-])|(?:rgba?|hsla?)\((?:[\d\s.,/%+-]|deg|g?rad|turn|none){1,60}\))/giu;
+  /(?<![\w#&/-])(?:#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})(?![\w-])|(?:rgba?|hsla?|hwb|(?:ok)?lab|(?:ok)?lch)\((?:[\d\s.,/%+-]|deg|g?rad|turn|none){1,60}\))/giu;
 const SWATCH_TOKEN = "design_md_color";
 // A scheme such as `https:` or `data:`, a protocol-relative URL, or an anchor.
 const NON_RELATIVE_SRC = /^(?:[a-z][\w+.-]*:|\/\/|#)/iu;

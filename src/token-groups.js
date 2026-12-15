@@ -98,27 +98,75 @@ const ENTRY_MESSAGES = {
   typography: typographyMessage,
 };
 
-function report(pair, message, { problems, source, pairs }) {
+const EMPTY_MESSAGES = {
+  components: (name) =>
+    localize(
+      "Component '{0}' has no properties yet. Add some, such as backgroundColor and textColor.",
+      name,
+    ),
+  typography: (name) =>
+    localize(
+      "Typography token '{0}' has no properties yet. Add some, such as fontFamily and fontSize.",
+      name,
+    ),
+};
+
+/**
+ * Whether a value is empty, such as `card:` with nothing after it.
+ * @param {unknown} node
+ * @returns {boolean}
+ */
+function isEmpty(node) {
+  return node === null || (isScalar(node) && node.value === null);
+}
+
+function report(pair, problem, { problems, source, pairs }) {
   const [start, end] = pair.key.range;
   pairs.push(pair);
   problems.push({
     start: source.bodyStart + start,
     end: source.bodyStart + end,
     severity: "error",
-    message,
     rule: "invalid-group",
+    ...problem,
   });
 }
 
+/**
+ * The problem with a typography token or component, if any. The upstream
+ * linter reads one with no properties as an error that stops it reading any
+ * token, so that is reported here too, as a warning.
+ * @param {string} section
+ * @param {string} name
+ * @param {unknown} value
+ * @returns {Partial<import("./analyze").Problem> | null}
+ */
+function entryProblem(section, name, value) {
+  if (isNotGroup(value)) {
+    return { message: ENTRY_MESSAGES[section](name) };
+  }
+  if (isEmpty(value)) {
+    return {
+      message: EMPTY_MESSAGES[section](name),
+      rule: "empty-group",
+      severity: "warning",
+    };
+  }
+  return null;
+}
+
 function checkEntries(section, map, scope) {
-  const entryMessage = ENTRY_MESSAGES[section];
-  if (!entryMessage || !isMap(map)) {
+  if (!ENTRY_MESSAGES[section] || !isMap(map)) {
     return;
   }
   for (const entry of map.items) {
     const name = keyName(entry);
-    if (name !== null && entry.key.range && isNotGroup(entry.value)) {
-      report(entry, entryMessage(name), scope);
+    const problem =
+      name !== null && entry.key.range
+        ? entryProblem(section, name, entry.value)
+        : null;
+    if (problem) {
+      report(entry, problem, scope);
     }
   }
 }
@@ -131,10 +179,12 @@ function checkSection(pair, scope) {
   if (isNotGroup(pair.value)) {
     report(
       pair,
-      localize(
-        "'{0}' must be a group of tokens, not a single value or list.",
-        section,
-      ),
+      {
+        message: localize(
+          "'{0}' must be a group of tokens, not a single value or list.",
+          section,
+        ),
+      },
       scope,
     );
     return;
@@ -148,6 +198,8 @@ function checkSection(pair, scope) {
  * YAML block. The upstream linter reads such a value one character at a time,
  * reporting a warning per character on the first line, so these pairs are
  * reported here once each, on their key, and left out of the upstream lint.
+ * Typography tokens and components with no properties yet are reported and
+ * left out the same way.
  * @param {string} text
  * @returns {{ problems: import("./analyze").Problem[], groups: Array<{ pairs: import("yaml").Pair[], source: { bodyStart: number } }> }}
  */

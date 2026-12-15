@@ -144,6 +144,19 @@ colors:
     assert.match(html, /background-color: hsl\(-30 80% 50%\);/u);
   });
 
+  it("previews oklch(), oklab(), lab(), lch() and hwb() colors", () => {
+    for (const color of [
+      "oklch(0.5 0.2 240)",
+      "oklab(0.6 -0.1 0.1)",
+      "lab(50% 40 59.5)",
+      "lch(52.2% 72.2 50)",
+      "hwb(194 0% 0%)",
+    ]) {
+      const html = renderFrontMatter(`accent: "${color}"\n`);
+      assert.ok(html.includes(`background-color: ${color};`), color);
+    }
+  });
+
   it("ignores unsafe color-like strings and reference cycles", () => {
     const html = renderFrontMatter(`evil: "#fff;}</style>"
 colors:

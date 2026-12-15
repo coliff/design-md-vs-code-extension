@@ -88,6 +88,22 @@ function cssFontFamily(family) {
     : `${safe}, sans-serif`;
 }
 
+/**
+ * A `font-feature-settings` or `font-variation-settings` value, such as
+ * `"liga" 0, "tnum"` or `"wght" 450`, or "" if it holds anything else, as
+ * it is written into the stylesheet.
+ * @param {string | undefined} value
+ * @returns {string}
+ */
+function cssFontSettings(value) {
+  const safe = value?.trim() ?? "";
+  return /^[\w\s"',.-]+$/u.test(safe) &&
+    safe.split("'").length % 2 === 1 &&
+    safe.split('"').length % 2 === 1
+    ? safe
+    : "";
+}
+
 function contrast(luminanceA, luminanceB) {
   const lighter = Math.max(luminanceA, luminanceB);
   const darker = Math.min(luminanceA, luminanceB);
@@ -136,6 +152,12 @@ function typographyDeclarations(style) {
     style.lineHeight ? `line-height: ${cssDimension(style.lineHeight)};` : "",
     style.letterSpacing
       ? `letter-spacing: ${cssDimension(style.letterSpacing)};`
+      : "",
+    cssFontSettings(style.fontFeature)
+      ? `font-feature-settings: ${cssFontSettings(style.fontFeature)};`
+      : "",
+    cssFontSettings(style.fontVariation)
+      ? `font-variation-settings: ${cssFontSettings(style.fontVariation)};`
       : "",
   ].filter(Boolean);
 }
@@ -247,6 +269,8 @@ function renderTypography(typography, rules) {
       ["fontWeight", style.fontWeight],
       ["lineHeight", formatDimension(style.lineHeight)],
       ["letterSpacing", formatDimension(style.letterSpacing)],
+      ["fontFeature", style.fontFeature],
+      ["fontVariation", style.fontVariation],
     ]);
     items.push(`<li>
   <div class="type-meta"><strong>${escapeHtml(name)}</strong>${properties}</div>

@@ -5,7 +5,8 @@ const { isMap, isScalar, parseDocument, visit } = require("yaml");
 const COLOR_LENGTH = 64;
 const DESIGN_MD = /(?:^|[/\\])DESIGN\.md$/u;
 const FRONT_MATTER_TOKEN = "front_matter";
-const FUNCTION_COLOR = /^(?:rgba?|hsla?)\([\d.%a-z\s,/+-]+\)$/iu;
+const FUNCTION_COLOR =
+  /^(?:rgba?|hsla?|hwb|(?:ok)?lab|(?:ok)?lch)\([\d.%a-z\s,/+-]+\)$/iu;
 const HEX_COLOR = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/iu;
 const HTML_ESCAPES = {
   '"': "&quot;",

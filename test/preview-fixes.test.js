@@ -100,6 +100,21 @@ describe("prose color swatches", () => {
       ["#000", "#FFF", "#f00", "#0f0a", "#1a73e8", "#123456"],
     );
   });
+
+  it("keeps oklch(), oklab(), lab(), lch() and hwb() colors", () => {
+    assert.deepEqual(
+      swatched(
+        "Brand oklch(0.5 0.2 240), oklab(0.6 -0.1 0.1), lab(50% 40 59.5), lch(52% 72 50deg) and hwb(194 0% 0%), not collab(1).",
+      ),
+      [
+        "oklch(0.5 0.2 240)",
+        "oklab(0.6 -0.1 0.1)",
+        "lab(50% 40 59.5)",
+        "lch(52% 72 50deg)",
+        "hwb(194 0% 0%)",
+      ],
+    );
+  });
 });
 
 describe("fixSectionOrderText without a final newline", () => {
