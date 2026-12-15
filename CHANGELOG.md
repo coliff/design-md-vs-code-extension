@@ -2,6 +2,10 @@
 
 ## 1.0.9 - Unreleased
 
+- **Fixed** font names with letters outside A to Z, such as `Söhne` or `游ゴシック`, being mangled in the DESIGN.md preview, so the sample text didn't use the font. A font list holding a name written only in such letters lost its whole `font-family`.
+- **Fixed** a font family with an unmatched quote, such as `Font'Name`, breaking the styles of every typography sample and component after it in the DESIGN.md preview.
+- **Fixed** a repeated key in the front matter replacing the whole front matter table in VS Code's Markdown preview with a YAML error. Like the rest of the extension, the table now uses the first definition, and the duplicate is still reported in the Problems panel.
+- **Fixed** `hsl()` colors with a negative or signed hue, such as `hsl(-30 80% 50%)`, getting no swatch in the front matter table of VS Code's Markdown preview.
 - **Fixed** a component dimension written as a plain number, such as `padding: 16` or `height: 40`, being ignored by the DESIGN.md preview without a word. It's now a warning on the value, suggesting a unit such as `16px`.
 - **Fixed** a component's `size` being ignored by the DESIGN.md preview. It now sets the sample's height and width, unless `height` or `width` is also given.
 - **Fixed** tokens that reference another token, such as `link: "{colors.primary}"`, being moved to the end of their section in the DESIGN.md preview. They now show where they're written.

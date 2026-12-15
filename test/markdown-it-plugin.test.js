@@ -127,6 +127,23 @@ name: Inter
     assert.equal(html.match(/design-md-swatch/gu)?.length, 3);
   });
 
+  it("keeps the first definition of a repeated key", () => {
+    const html = renderFrontMatter(`name: Demo
+colors:
+  primary: "#1a73e8"
+  primary: "#000000"
+`);
+    assert.doesNotMatch(html, /frontmatter-error/u);
+    assert.match(html, /<th scope="row">name<\/th>/u);
+    assert.match(html, /#1a73e8/u);
+    assert.doesNotMatch(html, /#000000/u);
+  });
+
+  it("previews CSS colors with a negative or signed hue", () => {
+    const html = renderFrontMatter('accent: "hsl(-30 80% 50%)"\n');
+    assert.match(html, /background-color: hsl\(-30 80% 50%\);/u);
+  });
+
   it("ignores unsafe color-like strings and reference cycles", () => {
     const html = renderFrontMatter(`evil: "#fff;}</style>"
 colors:
