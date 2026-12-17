@@ -10,7 +10,7 @@ permissions:
 
 # A new push cancels the review still running for the previous one.
 concurrency:
-  group: ollama-pro-pr-review-${{ github.event.pull_request.number }}
+  group: pr-review-ollama-pro-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -44,8 +44,8 @@ jobs:
         id: review
         env:
           OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
-          # Optional repo variable to try another Ollama Cloud model (default glm-5.3).
           OLLAMA_MODEL: ${{ vars.OLLAMA_MODEL }}
+          OLLAMA_FALLBACK_MODEL: ${{ vars.OLLAMA_FALLBACK_MODEL }}
           # Optional repo variable: comma-separated authors whose clean PRs are
           # approved. An unset variable arrives as "", so the default is set here.
           AUTO_APPROVE_AUTHORS: ${{ vars.AUTO_APPROVE_AUTHORS || 'coliff,dependabot[bot]' }}
@@ -108,8 +108,8 @@ jobs:
 
           # Run the review script from the base branch too, so a PR can't change
           # how it is reviewed or approved.
-          git show "origin/$BASE_REF:.github/scripts/pr_review.py" > "$RUNNER_TEMP/pr_review.py"
-          python3 "$RUNNER_TEMP/pr_review.py"
+          git show "origin/$BASE_REF:.github/scripts/pr_review_ollama_pro.py" > "$RUNNER_TEMP/pr_review_ollama_pro.py"
+          python3 "$RUNNER_TEMP/pr_review_ollama_pro.py"
 
   # Approvals made with GITHUB_TOKEN don't start the Auto-merge workflow, so a
   # clean, approved review turns on auto-merge here instead.

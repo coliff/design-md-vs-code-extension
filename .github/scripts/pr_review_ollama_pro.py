@@ -31,11 +31,16 @@ FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
 NO_DIFF_MESSAGE = "No reviewable diff after excluding lockfiles and generated files."
 STYLE_ONLY_MESSAGE = "Only trailing-whitespace changes remain; skipping review."
 DEFAULT_SUMMARY = "Automated Ollama Pro review completed."
-DEFAULT_MODEL = "glm-5.3"
+# Strongest Ollama Cloud model for this job (Artificial Analysis index 46.6 vs
+# 31.6 for glm-5.3). If it fails or times out, the review falls back to glm-5.3.
+DEFAULT_MODEL = "kimi-k3.1-pro"
+DEFAULT_FALLBACK_MODEL = "glm-5.3"
+# Thinking budget; models that lack a level fall back to their default.
+REASONING_EFFORT = "high"
 # Written by the workflow from the base branch's AGENTS.md files.
 GUIDELINES_FILE = "guidelines.md"
 MAX_GUIDELINES_CHARS = 10000
-MAX_DIFF_CHARS = 65000
+MAX_DIFF_CHARS = 150000
 BOT_LOGIN = "github-actions[bot]"
 COMMENT_MARKER = "<!-- ollama-pro-pr-review -->"
 # Hidden state in the comment: findings and resolved findings, base64 JSON.
@@ -43,8 +48,10 @@ STATE_PREFIX = "<!-- ollama-state:"
 STATUS_MARKER = "<!-- ollama-status -->"
 MAX_RESOLVED = 20
 MAX_STATE_TEXT = 200
+# Two models at 300s each stay inside ubuntu-slim's 15-minute job limit.
 OLLAMA_TIMEOUT = 300
-# A timed-out or temporarily failing Ollama request is tried this many more times.
+# A temporarily failing request (see RETRY_STATUSES) is tried this many more
+# times with the same model. A timeout moves straight to the fallback model.
 OLLAMA_RETRIES = 1
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 TRUNCATED_NOTE = "[Diff truncated: later changes were not sent for review.]"
@@ -292,12 +299,14 @@ def parse_reply(content: str) -> dict:
     return {"summary": content[:4000], "comments": [], "unparsed": True}
 
 
-def request_review(api_key: str, user_message: str, model: str) -> dict:
-    """Ask the model for a review and parse its JSON reply."""
+def call_model(api_key: str, user_message: str, model: str) -> dict:
+    """Send one review request to a model and return the API response."""
     payload = json.dumps(
         {
             "model": model,
             "temperature": 0.1,
+            "reasoning_effort": REASONING_EFFORT,
+            "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": user_message},
@@ -318,25 +327,34 @@ def request_review(api_key: str, user_message: str, model: str) -> dict:
     for attempt in range(OLLAMA_RETRIES + 1):
         try:
             with urllib.request.urlopen(req, timeout=OLLAMA_TIMEOUT) as resp:
-                api_data = json.loads(resp.read().decode("utf-8"))
-            break
+                return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace")[:2000]
             if exc.code not in RETRY_STATUSES or attempt == OLLAMA_RETRIES:
                 raise RuntimeError(f"Ollama HTTP {exc.code} ({model}): {body}") from exc
-            print(f"Ollama returned HTTP {exc.code}; retrying in 10s.")
+            print(f"Ollama returned HTTP {exc.code} ({model}); retrying in 10s.")
             time.sleep(10)
-        except (TimeoutError, urllib.error.URLError) as exc:
-            reason = getattr(exc, "reason", exc)
-            if not isinstance(reason, TimeoutError) or attempt == OLLAMA_RETRIES:
-                raise
-            print(f"Ollama request timed out after {OLLAMA_TIMEOUT}s; retrying.")
+    raise RuntimeError(f"Ollama request failed ({model}).")
 
-    try:
-        content = api_data["choices"][0]["message"]["content"] or ""
-    except (KeyError, IndexError, TypeError):
-        content = ""
-    return parse_reply(str(content).strip())
+
+def request_review(
+    api_key: str, user_message: str, models: list[str]
+) -> tuple[dict, str]:
+    """Ask each model in turn; return the parsed review and the model that gave it."""
+    last_error: Exception | None = None
+    for model in models:
+        try:
+            api_data = call_model(api_key, user_message, model)
+        except (RuntimeError, TimeoutError, urllib.error.URLError) as exc:
+            print(f"::warning::Review with {model} failed: {exc!r}")
+            last_error = exc
+            continue
+        try:
+            content = api_data["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError):
+            content = ""
+        return parse_reply(str(content).strip()), model
+    raise RuntimeError("Every Ollama model failed.") from last_error
 
 
 def line_at(path: str, line_num: int) -> str:
@@ -738,10 +756,19 @@ def not_reviewed(existing: dict | None, reason: str) -> None:
         update_approval(False)
 
 
+def review_models() -> list[str]:
+    """Return the review model, then the fallback unless it is "none" or the same."""
+    model = os.environ.get("OLLAMA_MODEL", "").strip() or DEFAULT_MODEL
+    fallback = os.environ.get("OLLAMA_FALLBACK_MODEL", "").strip()
+    fallback = fallback or DEFAULT_FALLBACK_MODEL
+    if fallback.lower() in ("none", model.lower()):
+        return [model]
+    return [model, fallback]
+
+
 def main() -> None:
     """Review the PR diff and post the result."""
     api_key = os.environ.get("OLLAMA_API_KEY", "").strip()
-    model = os.environ.get("OLLAMA_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     raw_diff = read_text("pr.diff")
 
     existing = find_comment()
@@ -768,7 +795,7 @@ def main() -> None:
     diff_for_model, truncated = truncate_diff(annotated_diff)
     user_message = build_user_message(diff_for_model, guidelines)
     try:
-        parsed = request_review(api_key, user_message, model)
+        parsed, model = request_review(api_key, user_message, review_models())
     except Exception:
         not_reviewed(existing, "the Ollama request failed (see the workflow log).")
         raise
