@@ -23,6 +23,13 @@ rounded:
 spacing:
   sm: 8px
   md: 16px
+motion:
+  state-change:
+    duration: 100ms
+    timingFunction: ease-out
+  surface-enter:
+    duration: 250ms
+    timingFunction: cubic-bezier(0.2, 0, 0, 1)
 components:
   button:
     backgroundColor: "{colors.primary}"
@@ -62,6 +69,14 @@ Describe how surfaces are layered.
 ## Shapes
 
 Describe corner radii and other shape language.
+
+## Motion & Micro-interaction
+
+Describe what moves, how fast, and how motion respects reduced-motion settings.
+
+## Voice & Content Strategy
+
+Describe the tone of voice, capitalization and terminology used in the interface.
 
 ## Components
 

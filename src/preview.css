@@ -96,6 +96,7 @@ code {
 .swatches,
 .type-scale,
 .scale,
+.motion,
 .components,
 .problems {
   list-style: none;
@@ -195,6 +196,15 @@ code {
   margin-bottom: 10px;
 }
 
+.motion li {
+  align-items: center;
+  border-bottom: 1px solid var(--card-border);
+  display: grid;
+  gap: 8px 24px;
+  grid-template-columns: minmax(180px, 1fr) 2fr;
+  padding: 12px 0;
+}
+
 .problems li {
   align-items: baseline;
   border-bottom: 1px solid var(--card-border);
@@ -287,6 +297,54 @@ code {
   max-width: 100%;
   overflow: hidden;
   width: 64px;
+}
+
+.motion li:first-child {
+  padding-top: 0;
+}
+
+.motion li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.motion li:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
+.motion-track {
+  background: var(--stage-check);
+  border-radius: 8px;
+  height: 16px;
+  max-width: 240px;
+}
+
+/* The runner spans the track, so it can move by its own width less the dot. */
+.motion-runner {
+  display: block;
+  height: 100%;
+  transition-property: transform;
+}
+
+.motion-runner::before {
+  background: var(--vscode-focusBorder);
+  border-radius: 50%;
+  content: "";
+  display: block;
+  height: 16px;
+  width: 16px;
+}
+
+.motion li:hover .motion-runner,
+.motion li:focus .motion-runner {
+  transform: translateX(calc(100% - 16px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-runner {
+    transition: none;
+  }
 }
 
 .components {

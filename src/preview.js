@@ -5,7 +5,7 @@ const path = require("node:path");
 const vscode = require("vscode");
 const css = require("./preview.css");
 const { analyze } = require("./analyze");
-const { getConfig } = require("./diagnostics");
+const { diskPath, getConfig } = require("./diagnostics");
 const { buildPreviewHtml, relativeImagePath } = require("./preview-html");
 const { UntitledSaveTracker } = require("./untitled-save");
 
@@ -364,7 +364,10 @@ class PreviewManager {
   render(document, panel) {
     const text = document.getText();
     const { contrastRatio, enable } = getConfig();
-    const { problems, report } = analyze(text, { contrastRatio });
+    const { problems, report } = analyze(text, {
+      contrastRatio,
+      filePath: diskPath(document),
+    });
     panel.webview.html = buildPreviewHtml({
       contrastBadges: vscode.workspace
         .getConfiguration("designMd.preview")

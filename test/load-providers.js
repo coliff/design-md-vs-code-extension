@@ -9,7 +9,7 @@ const outDir = path.join(__dirname, "../out");
 
 /*
  * Just enough of the vscode API to activate the bundle and capture its code
- * action, color, completion and hover providers: plain classes that record
+ * action, color, completion, document link and hover providers: plain classes that record
  * what they were built with, and a catch-all for everything else.
  */
 const vscodeStub = `
@@ -26,6 +26,9 @@ const api = {
     constructor(label, kind) { Object.assign(this, { kind, label }); }
   },
   CompletionItemKind: { Snippet: "snippet" },
+  DocumentLink: class {
+    constructor(range, target) { Object.assign(this, { range, target }); }
+  },
   ColorPresentation: class {
     constructor(label) { this.label = label; }
   },
@@ -47,6 +50,7 @@ const api = {
     constructor(value) { this.value = value; }
   },
   SnippetTextEdit: { insert: (position, snippet) => ({ position, snippet }) },
+  Uri: { file: (fsPath) => ({ fsPath }) },
   WorkspaceEdit: class {
     constructor() { this.entries = []; }
     set(uri, edits) { this.entries.push({ edits, uri }); }
@@ -66,6 +70,7 @@ const api = {
       const name = {
         registerCodeActionsProvider: "codeActionProvider",
         registerColorProvider: "colorProvider",
+        registerDocumentLinkProvider: "linkProvider",
         registerHoverProvider: "hoverProvider",
       }[property];
       return name

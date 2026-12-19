@@ -27,11 +27,13 @@ const COMPONENT_PROPERTIES = [
   "height",
   "width",
 ];
+const MOTION_PROPERTIES = ["duration", "delay", "timingFunction"];
 
 /** Front matter keys whose value must be a group of tokens. */
 const TOKEN_SECTIONS = new Set([
   "colors",
   "components",
+  "motion",
   "rounded",
   "spacing",
   "typography",
@@ -93,8 +95,23 @@ function componentMessage(name) {
       );
 }
 
+function motionMessage(name) {
+  const property = propertyFor(name, MOTION_PROPERTIES);
+  return property
+    ? localize(
+        "'{0}' is a motion property, not a token. Put it inside a named token, such as 'state-change', as '{1}'.",
+        name,
+        property,
+      )
+    : localize(
+        "Motion token '{0}' must be a group of properties, such as duration and timingFunction, not a single value or list.",
+        name,
+      );
+}
+
 const ENTRY_MESSAGES = {
   components: componentMessage,
+  motion: motionMessage,
   typography: typographyMessage,
 };
 
@@ -102,6 +119,11 @@ const EMPTY_MESSAGES = {
   components: (name) =>
     localize(
       "Component '{0}' has no properties yet. Add some, such as backgroundColor and textColor.",
+      name,
+    ),
+  motion: (name) =>
+    localize(
+      "Motion token '{0}' has no properties yet. Add some, such as duration and timingFunction.",
       name,
     ),
   typography: (name) =>
@@ -133,7 +155,7 @@ function report(pair, problem, { problems, source, pairs }) {
 }
 
 /**
- * The problem with a typography token or component, if any. The upstream
+ * The problem with a typography token, motion token or component, if any. The upstream
  * linter reads one with no properties as an error that stops it reading any
  * token, so that is reported here too, as a warning.
  * @param {string} section
@@ -193,13 +215,14 @@ function checkSection(pair, scope) {
 }
 
 /**
- * Find token sections, typography tokens and components written as a single
- * value or a list instead of a group, in the front matter and each fenced
- * YAML block. The upstream linter reads such a value one character at a time,
- * reporting a warning per character on the first line, so these pairs are
- * reported here once each, on their key, and left out of the upstream lint.
- * Typography tokens and components with no properties yet are reported and
- * left out the same way.
+ * Find token sections, typography tokens, motion tokens and components
+ * written as a single value or a list instead of a group, in the front matter
+ * and each fenced YAML block. The upstream linter reads such a value one
+ * character at a time, reporting a warning per character on the first line,
+ * or ignores it without a word, so these pairs are reported here once each,
+ * on their key, and left out of the upstream lint. Typography tokens, motion
+ * tokens and components with no properties yet are reported and left out the
+ * same way.
  * @param {string} text
  * @returns {{ problems: import("./analyze").Problem[], groups: Array<{ pairs: import("yaml").Pair[], source: { bodyStart: number } }> }}
  */
@@ -221,6 +244,7 @@ function checkTokenGroups(text) {
 
 module.exports = {
   COMPONENT_PROPERTIES,
+  MOTION_PROPERTIES,
   TYPOGRAPHY_PROPERTIES,
   checkTokenGroups,
 };

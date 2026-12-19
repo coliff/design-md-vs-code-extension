@@ -308,6 +308,50 @@ function renderScale(scale, kind, rules) {
     : "";
 }
 
+/*
+ * Motion values are written into the stylesheet, so only plain durations and
+ * easing functions such as `ease-out` or `cubic-bezier(0.2, 0, 0, 1)` are
+ * used.
+ */
+const CSS_DURATION = /^\d+(?:\.\d+)?m?s$/u;
+const CSS_EASING = /^[a-z-]+(?:\([\w\s%+,.-]*\))?$/iu;
+
+function motionDeclarations({ delay, duration, timingFunction }) {
+  return [
+    CSS_DURATION.test(duration ?? "")
+      ? `transition-duration: ${duration};`
+      : "",
+    CSS_DURATION.test(delay ?? "") ? `transition-delay: ${delay};` : "",
+    CSS_EASING.test(timingFunction ?? "")
+      ? `transition-timing-function: ${timingFunction};`
+      : "",
+  ].filter(Boolean);
+}
+
+/*
+ * Each motion token moves a dot across a track when its row is hovered or
+ * focused, using the token's duration, delay and easing.
+ */
+function renderMotion(motion, rules) {
+  let index = 0;
+  const items = [];
+  for (const [name, token] of motion) {
+    const className = `motion-${index}`;
+    index += 1;
+    rules.push(`.${className} { ${motionDeclarations(token).join(" ")} }`);
+    const properties = propertyList([
+      ["duration", token.duration],
+      ["delay", token.delay],
+      ["timingFunction", token.timingFunction],
+    ]);
+    items.push(`<li tabindex="0">
+  <div class="motion-meta"><strong>${escapeHtml(name)}</strong>${properties}</div>
+  <div class="motion-track" aria-hidden="true"><span class="motion-runner ${className}"></span></div>
+</li>`);
+  }
+  return items.length > 0 ? `<ul class="motion">${items.join("")}</ul>` : "";
+}
+
 /**
  * Turn a token name such as "button-primary" into "Button Primary".
  * @param {string} name
@@ -498,6 +542,7 @@ function renderReport(report, rules, options) {
   const typography = writtenOrder(system, "typography");
   const spacing = writtenOrder(system, "spacing", true);
   const rounded = writtenOrder(system, "rounded");
+  const motion = system.motion ?? new Map();
   return [
     `<header><h1>${escapeHtml(system.name ?? "DESIGN.md")}</h1>`,
     system.description
@@ -524,6 +569,7 @@ function renderReport(report, rules, options) {
       renderScale(rounded, "rounded", rules),
       rounded.size,
     ),
+    section(localize("Motion"), renderMotion(motion, rules), motion.size),
     section(
       localize("Components"),
       renderComponents(system.components, rules),
