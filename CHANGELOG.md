@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.9 - Unreleased
+## 1.1.0 - 2026-12-19
 
 - **Updated** the `@google/design.md` linter from 0.4.0 to 0.5.0, which adds:
   - **Motion tokens**, such as `motion: { state-change: { duration: 100ms, timingFunction: ease-out } }`. They're validated, completed and shown on hover, and the DESIGN.md preview has a Motion section where hovering a token plays its timing. Like typography tokens, a motion token written as a single value, or one with no properties yet, is reported once on its key.
