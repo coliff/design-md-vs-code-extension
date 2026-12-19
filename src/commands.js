@@ -48,9 +48,50 @@ async function resolveLintableDocument(uri) {
   return document;
 }
 
+/**
+ * The workspace folder to create DESIGN.md in. With several folders open the
+ * user picks one, rather than it always going in the first.
+ * @param {readonly vscode.WorkspaceFolder[]} folders
+ * @returns {Promise<vscode.WorkspaceFolder | undefined>}
+ */
+function chooseFolder(folders) {
+  if (folders.length === 1) {
+    return Promise.resolve(folders[0]);
+  }
+  return vscode.window.showWorkspaceFolderPick({
+    placeHolder: vscode.l10n.t("Select the folder to create DESIGN.md in"),
+  });
+}
+
+/**
+ * Write the template to the target, unless a file is already there.
+ * @param {vscode.Uri} target
+ * @returns {Promise<void>}
+ */
+async function writeTemplate(target) {
+  try {
+    await vscode.workspace.fs.stat(target);
+    vscode.window.showInformationMessage(
+      vscode.l10n.t("DESIGN.md already exists."),
+    );
+    return;
+  } catch (error) {
+    if (
+      !(error instanceof vscode.FileSystemError) ||
+      error.code !== "FileNotFound"
+    ) {
+      throw error;
+    }
+  }
+  await vscode.workspace.fs.writeFile(
+    target,
+    new TextEncoder().encode(template),
+  );
+}
+
 async function createDesignFile() {
-  const [folder] = vscode.workspace.workspaceFolders ?? [];
-  if (!folder) {
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  if (folders.length === 0) {
     /*
      * Name the untitled file DESIGN.md so it gets diagnostics, completion and
      * colors before it is saved, and the save dialog suggests that name.
@@ -66,28 +107,20 @@ async function createDesignFile() {
     }
     return;
   }
+  const folder = await chooseFolder(folders);
+  if (!folder) {
+    return;
+  }
   const target = vscode.Uri.joinPath(folder.uri, "DESIGN.md");
   try {
-    await vscode.workspace.fs.stat(target);
-    vscode.window.showInformationMessage(
-      vscode.l10n.t("DESIGN.md already exists."),
-    );
+    // A read-only folder fails on write, not on the check before it.
+    await writeTemplate(target);
   } catch (error) {
-    if (
-      error instanceof vscode.FileSystemError &&
-      error.code === "FileNotFound"
-    ) {
-      await vscode.workspace.fs.writeFile(
-        target,
-        new TextEncoder().encode(template),
-      );
-    } else {
-      const message = error instanceof Error ? error.message : String(error);
-      vscode.window.showErrorMessage(
-        vscode.l10n.t("Could not access DESIGN.md: {0}", message),
-      );
-      return;
-    }
+    const message = error instanceof Error ? error.message : String(error);
+    vscode.window.showErrorMessage(
+      vscode.l10n.t("Could not access DESIGN.md: {0}", message),
+    );
+    return;
   }
   await vscode.window.showTextDocument(target);
 }
