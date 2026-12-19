@@ -2,6 +2,12 @@
 
 ## 1.0.9 - Unreleased
 
+- **Updated** the `@google/design.md` linter from 0.4.0 to 0.5.0, which adds:
+  - **Motion tokens**, such as `motion: { state-change: { duration: 100ms, timingFunction: ease-out } }`. They're validated, completed and shown on hover, and the DESIGN.md preview has a Motion section where hovering a token plays its timing. Like typography tokens, a motion token written as a single value, or one with no properties yet, is reported once on its key.
+  - **Motion & Micro-interaction** and **Voice & Content Strategy** sections, which the section order checks and **Fix Section Order** now know about. The starter template and `design-sections` snippet include them, and there's a new `design-motion` snippet.
+  - **Grouped tokens**, such as `colors.brand.primary` or `typography.sm.headline`, in `colors`, `typography`, `rounded` and `spacing`. References to them resolve, and the preview shows them by their path.
+  - **External references** to files in the prose, such as `` `@components/button.html#button-primary` ``. A reference that leaves the DESIGN.md folder is an error, and one to a missing file or anchor is a warning, shown on the reference itself. They're also links that open the file.
+  - Typography font sizes and letter spacing written as a plain number, such as `fontSize: 16`, are now reported by the linter itself, as an error on the property.
 - **Fixed** a typography token or component with no properties yet, such as `card:` while it's being typed, emptying the DESIGN.md preview and hovers and showing "Unexpected error during model building" on the first line. It's now a warning on its key, and the other tokens are still read.
 - **Fixed** a typography token's `fontFeature` and `fontVariation` being ignored by the DESIGN.md preview. The sample text now uses them, and they're listed with the token's other properties.
 - **Fixed** `oklch()`, `oklab()`, `lab()`, `lch()` and `hwb()` colors getting no swatch in the DESIGN.md preview's prose or in the front matter table of VS Code's Markdown preview.
@@ -16,7 +22,7 @@
 - **Fixed** spacing tokens written as unitless numbers, such as `columns: 12`, which the spec allows, being left out of the DESIGN.md preview. A spacing section holding only such tokens no longer reports "No 'spacing' section defined" either.
 - **Improved** translucent color swatches in the DESIGN.md preview, such as `#ffffff1a`. They now show over a checkerboard so their transparency is visible, and the "Aa" sample stays readable in dark themes.
 - **Fixed** a unitless line height such as `lineHeight: 1.5`, which the spec recommends, being ignored. The DESIGN.md preview now applies it, and hovers and completions show it.
-- **Fixed** a font size, letter spacing or `rounded` value written as a plain number, such as `fontSize: 16` or `none: 0`, being ignored without a word, which made references like `{rounded.none}` report that they don't resolve. It's now a warning on the value, suggesting a unit such as `16px`.
+- **Fixed** a `rounded` value written as a plain number, such as `none: 0`, being ignored without a word, which made references like `{rounded.none}` report that they don't resolve. It's now a warning on the value, suggesting a unit such as `0px`.
 
 ## 1.0.8 - 2026-12-02
 

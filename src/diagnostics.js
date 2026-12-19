@@ -19,6 +19,16 @@ function getConfig() {
 }
 
 /**
+ * The document's path on disk, so its external references, such as
+ * `@components/button.html`, can be checked. Undefined for an unsaved file.
+ * @param {vscode.TextDocument} document
+ * @returns {string | undefined}
+ */
+function diskPath(document) {
+  return document.uri.scheme === "file" ? document.uri.fsPath : undefined;
+}
+
+/**
  * Convert located problems into VS Code diagnostics for a document.
  * @param {vscode.TextDocument} document
  * @returns {vscode.Diagnostic[]}
@@ -26,6 +36,7 @@ function getConfig() {
 function toDiagnostics(document) {
   const { problems } = analyze(document.getText(), {
     contrastRatio: getConfig().contrastRatio,
+    filePath: diskPath(document),
   });
   return problems.map((problem) => {
     const range = new vscode.Range(
@@ -108,4 +119,4 @@ function registerDiagnostics(context) {
   return { validate };
 }
 
-module.exports = { getConfig, registerDiagnostics };
+module.exports = { diskPath, getConfig, registerDiagnostics };

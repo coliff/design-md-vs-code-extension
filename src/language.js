@@ -1,7 +1,12 @@
 "use strict";
 
+const { dirname } = require("node:path");
 const vscode = require("vscode");
 const { analyze } = require("./analyze");
+const {
+  findExternalReferences,
+  resolveExternalReference,
+} = require("./external-refs");
 const { describeValue, parseHex, swatchDataUri, toHex } = require("./format");
 const { nameInsertionPoint } = require("./frontmatter-rules");
 const { findColorValues, isInTokens, referenceAt } = require("./locate");
@@ -167,6 +172,35 @@ const colorProvider = {
   },
 };
 
+/*
+ * External references in the prose, such as `@components/button.html`, open
+ * the file they point to. They resolve from the folder holding DESIGN.md.
+ */
+const linkProvider = {
+  provideDocumentLinks(document) {
+    if (document.uri.scheme !== "file") {
+      return [];
+    }
+    const baseDir = dirname(document.uri.fsPath);
+    return findExternalReferences(document.getText()).flatMap(
+      ({ end, start, target }) => {
+        const resolved = resolveExternalReference(baseDir, target);
+        if (!resolved) {
+          return [];
+        }
+        const link = new vscode.DocumentLink(
+          new vscode.Range(
+            document.positionAt(start),
+            document.positionAt(end),
+          ),
+          vscode.Uri.file(resolved),
+        );
+        return [link];
+      },
+    );
+  },
+};
+
 function isDesignDiagnostic(diagnostic, code) {
   return diagnostic.source === "DESIGN.md" && diagnostic.code === code;
 }
@@ -248,6 +282,7 @@ function registerLanguageFeatures(context) {
     vscode.languages.registerCompletionItemProvider(SELECTOR, snippetProvider),
     vscode.languages.registerHoverProvider(SELECTOR, hoverProvider),
     vscode.languages.registerColorProvider(SELECTOR, colorProvider),
+    vscode.languages.registerDocumentLinkProvider(SELECTOR, linkProvider),
     vscode.languages.registerCodeActionsProvider(SELECTOR, codeActionProvider, {
       providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
     }),

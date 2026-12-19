@@ -1,6 +1,7 @@
 {
   "'{0}' has no unit, so it is ignored. Add px, rem or em, such as '{0}px'.": "'{0}' non ha un'unità, quindi viene ignorato. Aggiungi px, rem o em, ad esempio '{0}px'.",
   "'{0}' is a component property, not a component. Put it inside a named component, such as 'button', as '{1}'.": "'{0}' è una proprietà del componente, non un componente. Inseriscila in un componente con nome, come 'button', come '{1}'.",
+  "'{0}' is a motion property, not a token. Put it inside a named token, such as 'state-change', as '{1}'.": "'{0}' è una proprietà di movimento, non un token. Inseriscila in un token con nome, come 'state-change', come '{1}'.",
   "'{0}' is a typography property, not a token. Put it inside a named token, such as 'body', as '{1}'.": "'{0}' è una proprietà tipografica, non un token. Inseriscila in un token con nome, come 'body', come '{1}'.",
   "'{0}' must be a group of tokens, not a single value or list.": "'{0}' deve essere un gruppo di token, non un singolo valore o un elenco.",
   "1 error": "1 errore",
@@ -23,6 +24,9 @@
   "Line {0}": "Riga {0}",
   "Lint results": "Risultati del lint",
   "Missing required 'name' field. Add a name for the design system to the front matter.": "Campo obbligatorio 'name' mancante. Aggiungi un nome per il design system nel front matter.",
+  "Motion": "Movimento",
+  "Motion token '{0}' has no properties yet. Add some, such as duration and timingFunction.": "Il token di movimento '{0}' non ha ancora proprietà. Aggiungine alcune, come duration e timingFunction.",
+  "Motion token '{0}' must be a group of properties, such as duration and timingFunction, not a single value or list.": "Il token di movimento '{0}' deve essere un gruppo di proprietà, come duration e timingFunction, non un valore singolo o un elenco.",
   "No problems found.": "Nessun problema rilevato.",
   "on black": "su nero",
   "on white": "su bianco",

@@ -42,6 +42,16 @@
       "  lineHeight: ${5:24px}"
     ]
   },
+  "DESIGN.md motion token": {
+    "prefix": "design-motion",
+    "description": "Motion token",
+    "body": [
+      "${1:name}:",
+      "  duration: ${2:200ms}",
+      "  delay: ${3:0ms}",
+      "  timingFunction: ${4:ease-out}"
+    ]
+  },
   "DESIGN.md component": {
     "prefix": "design-component",
     "description": "Component token block",
@@ -70,6 +80,10 @@
       "## Elevation & Depth",
       "",
       "## Shapes",
+      "",
+      "## Motion & Micro-interaction",
+      "",
+      "## Voice & Content Strategy",
       "",
       "## Components",
       "",

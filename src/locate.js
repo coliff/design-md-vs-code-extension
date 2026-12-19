@@ -1,6 +1,7 @@
 "use strict";
 
 const { isMap, isScalar, isSeq, parseDocument, visit } = require("yaml");
+const { locateExternalReference } = require("./external-refs");
 const {
   getFrontMatter,
   isInFrontMatter,
@@ -46,6 +47,8 @@ const SECTION_ALIASES = new Map([
   ["Brand & Style", "Overview"],
   ["Elevation", "Elevation & Depth"],
   ["Layout & Spacing", "Layout"],
+  ["Motion", "Motion & Micro-interaction"],
+  ["Motion & Micro-interactions", "Motion & Micro-interaction"],
 ]);
 
 function findPair(map, key) {
@@ -317,12 +320,16 @@ function locateMessage(text, finding) {
  * Map a linter finding to a text range.
  * @param {string} text
  * @param {{ path?: string, message: string, rule?: string }} finding
+ * @param {Set<number>} [usedReferences] External references already located
+ * in this lint run, so a reference written twice gets one finding on each.
  * @returns {{ start: number, end: number }}
  */
-function locateFinding(text, finding) {
-  const omission = locateOmission(text, finding);
-  if (omission) {
-    return omission;
+function locateFinding(text, finding, usedReferences = new Set()) {
+  const listed =
+    locateOmission(text, finding) ??
+    locateExternalReference(text, finding, usedReferences);
+  if (listed) {
+    return listed;
   }
   const location = finding.path && locatePath(text, finding.path);
   if (location) {

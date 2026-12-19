@@ -8,7 +8,7 @@ const {
 } = require("./frontmatter-rules");
 const { locateFinding } = require("./locate");
 const { checkTokenGroups } = require("./token-groups");
-const { addLineHeights, checkUnitlessNumbers } = require("./unitless-numbers");
+const { checkUnitlessNumbers } = require("./unitless-numbers");
 
 let linter = null;
 
@@ -47,7 +47,33 @@ const cache = new Map();
 /**
  * @typedef {object} AnalyzeOptions
  * @property {boolean} [contrastRatio] Report contrast-ratio warnings. Defaults to true.
+ * @property {string} [filePath] The document's path on disk, so external
+ * references such as `@components/button.html` can be checked. Without it,
+ * only references that point outside the DESIGN.md folder are reported.
  */
+
+/**
+ * Lint, reusing a cached result for the same text and path. With a file path,
+ * a result also depends on the files the prose points to, which can change
+ * while the text doesn't, so it isn't cached then.
+ * @param {string} text
+ * @param {string | undefined} filePath
+ */
+function lintCached(text, filePath) {
+  const cacheable = !filePath || !text.includes("`@");
+  const key = `${filePath ?? ""}\0${text}`;
+  if (cacheable && cache.has(key)) {
+    return cache.get(key);
+  }
+  const result = runLint(text, filePath);
+  if (cacheable) {
+    cache.set(key, result);
+    if (cache.size > CACHE_SIZE) {
+      cache.delete(cache.keys().next().value);
+    }
+  }
+  return result;
+}
 
 /**
  * Lint DESIGN.md content and locate each finding in the text.
@@ -57,15 +83,8 @@ const cache = new Map();
  * @param {AnalyzeOptions} [options]
  * @returns {{ report: import("@google/design.md/linter").LintReport | null, problems: Problem[], summary: Summary, yamlError: boolean }}
  */
-function analyze(text, { contrastRatio = true } = {}) {
-  let result = cache.get(text);
-  if (!result) {
-    result = runLint(text);
-    cache.set(text, result);
-    if (cache.size > CACHE_SIZE) {
-      cache.delete(cache.keys().next().value);
-    }
-  }
+function analyze(text, { contrastRatio = true, filePath } = {}) {
+  const result = lintCached(text, filePath);
   if (contrastRatio) {
     return result;
   }
@@ -148,9 +167,9 @@ function summarize(problems) {
   };
 }
 
-function lintText(text) {
+function lintText(text, filePath) {
   try {
-    return { report: getLinter().lint(text) };
+    return { report: getLinter().lint(text, filePath ? { filePath } : {}) };
   } catch (error) {
     return {
       error: {
@@ -165,7 +184,7 @@ function lintText(text) {
   }
 }
 
-function runLint(text) {
+function runLint(text, filePath) {
   /*
    * Lint with repeated keys blanked out, so one duplicate doesn't hide every
    * token, and with groups written as a single value blanked out, so the
@@ -175,26 +194,25 @@ function runLint(text) {
   const deduplicated = withoutDuplicateKeys(text);
   const tokenGroups = checkTokenGroups(deduplicated);
   const lintable = withoutPairs(deduplicated, tokenGroups.groups);
-  const { error, report } = lintText(lintable);
-  const unitless = checkUnitlessNumbers(lintable);
-  addLineHeights(report, unitless.lineHeights);
+  const { error, report } = lintText(lintable, filePath);
   const extra = [
     ...checkFrontMatter(text, {
       nameDefinedElsewhere: Boolean(report?.designSystem.name),
     }),
     ...tokenGroups.problems,
-    ...unitless.problems,
+    ...checkUnitlessNumbers(lintable),
   ];
   const hasDuplicates = extra.some(
     (problem) => problem.rule === "duplicate-key",
   );
+  const usedReferences = new Set();
   const located = report
     ? report.findings
         .filter((finding) =>
           isReportedFinding(finding, { hasDuplicates, report }),
         )
         .map((finding) => ({
-          ...locateFinding(lintable, finding),
+          ...locateFinding(lintable, finding, usedReferences),
           severity: finding.severity,
           message: finding.message,
           rule: finding.rule,

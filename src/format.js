@@ -9,6 +9,19 @@ function formatDimension(dimension) {
 }
 
 /**
+ * A motion token's timing, such as `250ms cubic-bezier(0.2, 0, 0, 1)`, with
+ * its delay when it has one.
+ * @param {{ duration?: string, delay?: string, timingFunction?: string }} motion
+ * @returns {string}
+ */
+function describeMotion({ duration, delay, timingFunction }) {
+  const hasDelay = delay !== undefined && Number.parseFloat(delay) !== 0;
+  return [duration, timingFunction, hasDelay ? `delay ${delay}` : ""]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
  * Human-readable summary of a resolved token value.
  * @param {unknown} value
  * @returns {string}
@@ -32,6 +45,9 @@ function describeValue(value) {
     ]
       .filter((part) => part !== undefined && part !== "")
       .join(" ");
+  }
+  if (value.type === "motion") {
+    return describeMotion(value);
   }
   return JSON.stringify(value);
 }

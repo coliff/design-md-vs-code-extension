@@ -23,7 +23,7 @@ function unitlessProblems(text) {
 
 describe("unitless numbers", () => {
   it("reports nothing for the starter template", () => {
-    assert.deepEqual(checkUnitlessNumbers(template).problems, []);
+    assert.deepEqual(checkUnitlessNumbers(template), []);
   });
 
   it("keeps a unitless line height in the typography token", () => {
@@ -80,28 +80,44 @@ describe("unitless numbers", () => {
     assert.equal(body.lineHeight?.value, 1.6);
   });
 
-  it("warns on a font size, letter spacing or rounded level with no unit", () => {
+  it("warns on a rounded level with no unit, also in a group", () => {
+    const text = doc(
+      "rounded:",
+      "  none: 0",
+      "  full: 9999px",
+      "  sm:",
+      "    tight: 2",
+    );
+    const problems = unitlessProblems(text);
+    assert.deepEqual(
+      problems.map((problem) => text.slice(problem.start, problem.end)),
+      ["0", "2"],
+    );
+    assert.deepEqual(
+      problems.map((problem) => problem.severity),
+      ["warning", "warning"],
+    );
+    assert.equal(
+      problems[0].message,
+      "'0' has no unit, so it is ignored. Add px, rem or em, such as '0px'.",
+    );
+  });
+
+  it("leaves a font size or letter spacing with no unit to the linter", () => {
     const text = doc(
       "typography:",
       "  body:",
       "    fontSize: 16",
       "    letterSpacing: 0",
-      "rounded:",
-      "  none: 0",
-      "  full: 9999px",
     );
-    const problems = unitlessProblems(text);
-    assert.deepEqual(
-      problems.map((problem) => text.slice(problem.start, problem.end)),
-      ["16", "0", "0"],
+    const { problems } = analyze(text);
+    assert.deepEqual(unitlessProblems(text), []);
+    const invalid = problems.filter((problem) =>
+      problem.message.includes("is not a valid dimension"),
     );
     assert.deepEqual(
-      problems.map((problem) => problem.severity),
-      ["warning", "warning", "warning"],
-    );
-    assert.equal(
-      problems[0].message,
-      "'16' has no unit, so it is ignored. Add px, rem or em, such as '16px'.",
+      invalid.map((problem) => text.slice(problem.start, problem.end)),
+      ["fontSize", "letterSpacing"],
     );
   });
 

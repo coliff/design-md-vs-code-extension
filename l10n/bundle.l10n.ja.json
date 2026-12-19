@@ -1,6 +1,7 @@
 {
   "'{0}' has no unit, so it is ignored. Add px, rem or em, such as '{0}px'.": "'{0}' には単位がないため無視されます。px、rem、em のいずれかを付けてください (例: '{0}px')。",
   "'{0}' is a component property, not a component. Put it inside a named component, such as 'button', as '{1}'.": "'{0}' はコンポーネントのプロパティであり、コンポーネントではありません。'button' などの名前付きコンポーネントの中に '{1}' として記述してください。",
+  "'{0}' is a motion property, not a token. Put it inside a named token, such as 'state-change', as '{1}'.": "'{0}' はモーションのプロパティで、トークンではありません。'state-change' などの名前付きトークンの中に '{1}' として記述してください。",
   "'{0}' is a typography property, not a token. Put it inside a named token, such as 'body', as '{1}'.": "'{0}' はタイポグラフィのプロパティであり、トークンではありません。'body' などの名前付きトークンの中に '{1}' として記述してください。",
   "'{0}' must be a group of tokens, not a single value or list.": "'{0}' はトークンのグループである必要があります。単一の値やリストは使用できません。",
   "1 error": "1 件のエラー",
@@ -23,6 +24,9 @@
   "Line {0}": "{0} 行目",
   "Lint results": "Lint 結果",
   "Missing required 'name' field. Add a name for the design system to the front matter.": "必須の 'name' フィールドがありません。フロントマターにデザイン システムの名前を追加してください。",
+  "Motion": "モーション",
+  "Motion token '{0}' has no properties yet. Add some, such as duration and timingFunction.": "モーショントークン '{0}' にはまだプロパティがありません。duration や timingFunction などを追加してください。",
+  "Motion token '{0}' must be a group of properties, such as duration and timingFunction, not a single value or list.": "モーショントークン '{0}' は、単一の値やリストではなく、duration や timingFunction などのプロパティのグループである必要があります。",
   "No problems found.": "問題は見つかりませんでした。",
   "on black": "黒背景",
   "on white": "白背景",
