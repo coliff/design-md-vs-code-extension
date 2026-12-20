@@ -22,8 +22,7 @@ jobs:
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-slim
-    # ubuntu-slim stops every job at 15 minutes, whatever this says.
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: read
       # write lets the review edit its comment and APPROVE clean PRs; approving
@@ -117,16 +116,14 @@ jobs:
     needs: inline-review
     if: needs.inline-review.outputs.approved == 'true'
     runs-on: ubuntu-slim
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       checks: read
       contents: write
       pull-requests: write
     steps:
-      # With no required status checks, auto-merge would merge at once, before
-      # the slower checks finish. Wait for them on this commit, and stop if one fails.
       - name: Wait for Super-linter and tests
-        timeout-minutes: 12
+        timeout-minutes: 8
         run: |
           checks=("Lint Code Base" "Test")
           while true; do

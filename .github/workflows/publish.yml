@@ -16,7 +16,7 @@ jobs:
   publish:
     name: Publish to VS Code Marketplace and Open VSX
     runs-on: ubuntu-slim
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: read
       # Trusted Publishing: both registries exchange the GitHub OIDC token for a short-lived
