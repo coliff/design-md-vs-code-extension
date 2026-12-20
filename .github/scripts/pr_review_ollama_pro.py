@@ -50,8 +50,8 @@ STATE_PREFIX = "<!-- ollama-state:"
 STATUS_MARKER = "<!-- ollama-status -->"
 MAX_RESOLVED = 20
 MAX_STATE_TEXT = 200
-# Two models at 300s each stay inside ubuntu-slim's 15-minute job limit.
-OLLAMA_TIMEOUT = 300
+# Two models at 240s each stay inside the job's 10-minute timeout.
+OLLAMA_TIMEOUT = 240
 # A temporarily failing request (see RETRY_STATUSES) is tried this many more
 # times with the same model. A timeout moves straight to the fallback model.
 OLLAMA_RETRIES = 1
