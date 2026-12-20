@@ -117,11 +117,41 @@ jobs:
     needs: inline-review
     if: needs.inline-review.outputs.approved == 'true'
     runs-on: ubuntu-slim
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
+      checks: read
       contents: write
       pull-requests: write
     steps:
+      # With no required status checks, auto-merge would merge at once, before
+      # the slower checks finish. Wait for them on this commit, and stop if one fails.
+      - name: Wait for Super-linter and tests
+        timeout-minutes: 12
+        run: |
+          checks=("Lint Code Base" "Test")
+          while true; do
+            pending=0
+            for name in "${checks[@]}"; do
+              result=$(gh api -X GET "repos/$REPO/commits/$HEAD_SHA/check-runs" \
+                -f check_name="$name" \
+                --jq '.check_runs[0] | if . == null then "missing" elif .status != "completed" then .status else .conclusion end')
+              case "$result" in
+                success | neutral | skipped) ;;
+                missing | queued | in_progress | waiting | requested | pending) pending=1 ;;
+                *)
+                  echo "::error::$name finished with \"$result\"; not enabling auto-merge."
+                  exit 1
+                  ;;
+              esac
+            done
+            [ "$pending" -eq 0 ] && break
+            sleep 20
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
       - name: Enable auto-merge
         run: gh pr merge "$PR_URL" --auto --squash --match-head-commit "$HEAD_SHA"
         env:
