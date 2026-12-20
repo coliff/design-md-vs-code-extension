@@ -7,7 +7,9 @@ const path = require("node:path");
 const { after, describe, it } = require("node:test");
 const { analyze } = require("../src/analyze");
 const {
+  canAffectReferences,
   findExternalReferences,
+  hasExternalReferences,
   resolveExternalReference,
 } = require("../src/external-refs");
 const { loadProviders } = require("./load-providers");
@@ -73,6 +75,28 @@ describe("findExternalReferences", () => {
     );
     assert.equal(resolveExternalReference(base, "../tokens.json"), null);
     assert.equal(resolveExternalReference(base, "/etc/tokens.json"), null);
+  });
+});
+
+describe("files that can affect external references", () => {
+  it("are other files in the DESIGN.md folder", () => {
+    const base = path.resolve("/work/site");
+    const design = path.join(base, "DESIGN.md");
+    assert.equal(
+      canAffectReferences(design, path.join(base, "components/card.html")),
+      true,
+    );
+    assert.equal(canAffectReferences(design, path.join(base, "..x")), true);
+    assert.equal(canAffectReferences(design, design), false);
+    assert.equal(
+      canAffectReferences(design, path.resolve("/work/other/card.html")),
+      false,
+    );
+  });
+
+  it("only matter to a document with references", () => {
+    assert.equal(hasExternalReferences(text), true);
+    assert.equal(hasExternalReferences("---\nname: Test\n---\n"), false);
   });
 });
 

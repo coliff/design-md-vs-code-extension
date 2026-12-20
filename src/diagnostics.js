@@ -2,6 +2,10 @@
 
 const vscode = require("vscode");
 const { analyze, isLintableDocument } = require("./analyze");
+const {
+  canAffectReferences,
+  hasExternalReferences,
+} = require("./external-refs");
 
 const SEVERITY = {
   error: vscode.DiagnosticSeverity.Error,
@@ -57,9 +61,27 @@ function toDiagnostics(document) {
 }
 
 /**
+ * The open DESIGN.md files whose external references, such as
+ * `@components/button.html`, may point to a file.
+ * @param {vscode.Uri} uri The file that was created, changed or deleted.
+ * @returns {vscode.TextDocument[]}
+ */
+function referencingDocuments(uri) {
+  return vscode.workspace.textDocuments.filter((document) => {
+    const documentPath = diskPath(document);
+    return (
+      Boolean(documentPath) &&
+      uri.scheme === "file" &&
+      canAffectReferences(documentPath, uri.fsPath) &&
+      hasExternalReferences(document.getText())
+    );
+  });
+}
+
+/**
  * Register on-open and on-change validation of DESIGN.md files.
  * @param {vscode.ExtensionContext} context
- * @returns {{ validate: (document: vscode.TextDocument) => void }}
+ * @returns {{ schedule: (document: vscode.TextDocument) => void, validate: (document: vscode.TextDocument) => void }}
  */
 function registerDiagnostics(context) {
   const collection = vscode.languages.createDiagnosticCollection("design-md");
@@ -116,7 +138,12 @@ function registerDiagnostics(context) {
 
   vscode.workspace.textDocuments.forEach(validate);
 
-  return { validate };
+  return { schedule, validate };
 }
 
-module.exports = { diskPath, getConfig, registerDiagnostics };
+module.exports = {
+  diskPath,
+  getConfig,
+  referencingDocuments,
+  registerDiagnostics,
+};

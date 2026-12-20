@@ -6,6 +6,7 @@ const {
   withoutDuplicateKeys,
   withoutPairs,
 } = require("./frontmatter-rules");
+const { hasExternalReferences } = require("./external-refs");
 const { locateFinding } = require("./locate");
 const { checkTokenGroups } = require("./token-groups");
 const { checkUnitlessNumbers } = require("./unitless-numbers");
@@ -60,7 +61,7 @@ const cache = new Map();
  * @param {string | undefined} filePath
  */
 function lintCached(text, filePath) {
-  const cacheable = !filePath || !text.includes("`@");
+  const cacheable = !filePath || !hasExternalReferences(text);
   const key = `${filePath ?? ""}\0${text}`;
   if (cacheable && cache.has(key)) {
     return cache.get(key);
