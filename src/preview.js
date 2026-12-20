@@ -6,6 +6,10 @@ const vscode = require("vscode");
 const css = require("./preview.css");
 const { analyze } = require("./analyze");
 const { diskPath, getConfig } = require("./diagnostics");
+const {
+  canAffectReferences,
+  hasExternalReferences,
+} = require("./external-refs");
 const { buildPreviewHtml, relativeImagePath } = require("./preview-html");
 const { UntitledSaveTracker } = require("./untitled-save");
 
@@ -246,14 +250,58 @@ class PreviewManager {
    * @param {{ panel: vscode.WebviewPanel, uri: vscode.Uri, timer?: NodeJS.Timeout }} entry
    */
   scheduleReload(entry) {
-    const key = entry.uri.toString();
-    if (
-      vscode.workspace.textDocuments.some(
-        (document) => document.uri.toString() === key,
-      )
-    ) {
-      return;
+    if (!this.openDocument(entry.uri)) {
+      this.scheduleRender(entry);
     }
+  }
+
+  /**
+   * Re-render previews whose external references, such as
+   * `@components/button.html`, may point to a file that was created, changed
+   * or deleted. The linter reads those files from disk, so the preview's
+   * problems would otherwise only update on the next edit.
+   * @param {vscode.Uri} changed
+   */
+  refreshReferencing(changed) {
+    // Untitled files have no folder for references to resolve from.
+    const affected = [...this.previews.values()].filter(
+      ({ uri }) =>
+        uri.scheme === "file" &&
+        changed.scheme === "file" &&
+        canAffectReferences(uri.fsPath, changed.fsPath),
+    );
+    for (const entry of affected) {
+      const document = this.openDocument(entry.uri);
+      if (!document) {
+        // Its last render says whether the closed file has references.
+        if (entry.hasReferences) {
+          this.scheduleRender(entry);
+        }
+      } else if (hasExternalReferences(document.getText())) {
+        this.scheduleRefresh(document);
+      }
+    }
+  }
+
+  /**
+   * The open document for a URI, if VS Code has it.
+   * @param {vscode.Uri} uri
+   * @returns {vscode.TextDocument | undefined}
+   */
+  // eslint-disable-next-line class-methods-use-this
+  openDocument(uri) {
+    const key = uri.toString();
+    return vscode.workspace.textDocuments.find(
+      (document) => document.uri.toString() === key,
+    );
+  }
+
+  /**
+   * Re-render a preview from its file after a short delay.
+   * @param {{ panel: vscode.WebviewPanel, uri: vscode.Uri, timer?: NodeJS.Timeout }} entry
+   */
+  scheduleRender(entry) {
+    const key = entry.uri.toString();
     clearTimeout(entry.timer);
     entry.timer = setTimeout(async () => {
       try {
@@ -360,9 +408,13 @@ class PreviewManager {
    * @param {vscode.TextDocument} document
    * @param {vscode.WebviewPanel} panel
    */
-  // eslint-disable-next-line class-methods-use-this
   render(document, panel) {
     const text = document.getText();
+    // Kept on the preview, so it follows the file through a rename.
+    const entry = this.previews.get(document.uri.toString());
+    if (entry) {
+      entry.hasReferences = hasExternalReferences(text);
+    }
     const { contrastRatio, enable } = getConfig();
     const { problems, report } = analyze(text, {
       contrastRatio,

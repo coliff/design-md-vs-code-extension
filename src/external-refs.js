@@ -63,12 +63,49 @@ function resolveExternalReference(baseDir, target) {
     return null;
   }
   const resolved = path.resolve(baseDir, target);
-  const relative = path.relative(baseDir, resolved);
-  const leaves =
+  return isInsideFolder(baseDir, resolved) ? resolved : null;
+}
+
+/**
+ * Whether a path is the given folder or inside it.
+ * @param {string} folder
+ * @param {string} target An absolute path.
+ * @returns {boolean}
+ */
+function isInsideFolder(folder, target) {
+  const relative = path.relative(folder, target);
+  return !(
     relative === ".." ||
     relative.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(relative);
-  return leaves ? null : resolved;
+    path.isAbsolute(relative)
+  );
+}
+
+/**
+ * Whether a DESIGN.md document may hold external references, such as
+ * `@components/button.html`. A quick check before finding them.
+ * @param {string} text
+ * @returns {boolean}
+ */
+function hasExternalReferences(text) {
+  return text.includes("`@");
+}
+
+/**
+ * Whether a file being created, changed or deleted can change what a
+ * DESIGN.md document's external references find: the file is in the
+ * document's folder, where every reference resolves. The linter reads those
+ * files from disk, so editing DESIGN.md is otherwise the only way to update
+ * a warning about a missing file or anchor.
+ * @param {string} documentPath The DESIGN.md path on disk.
+ * @param {string} changedPath The path of the file that changed.
+ * @returns {boolean}
+ */
+function canAffectReferences(documentPath, changedPath) {
+  return (
+    changedPath !== documentPath &&
+    isInsideFolder(path.dirname(documentPath), changedPath)
+  );
 }
 
 const EXTERNAL_REFERENCE_MESSAGE = /^External reference `(?<raw>@[^`]+)`/u;
@@ -97,7 +134,9 @@ function locateExternalReference(text, finding, used) {
 }
 
 module.exports = {
+  canAffectReferences,
   findExternalReferences,
+  hasExternalReferences,
   locateExternalReference,
   resolveExternalReference,
 };

@@ -49,6 +49,26 @@ typography:
     assert.match(html, /\.type-0 \{ font-family: FontName, sans-serif;/u);
     assert.match(html, /\.type-1 \{ font-family: 'Inter', serif;/u);
   });
+
+  it("adds a fallback after a family name that ends like a generic family", () => {
+    const html = render(`---
+name: Test
+typography:
+  body:
+    fontFamily: Microsoft Sans Serif
+  heading:
+    fontFamily: Noto Serif
+  code:
+    fontFamily: "Menlo, ui-monospace"
+---
+`);
+    assert.match(
+      html,
+      /\.type-0 \{ font-family: Microsoft Sans Serif, sans-serif;/u,
+    );
+    assert.match(html, /\.type-1 \{ font-family: Noto Serif, sans-serif;/u);
+    assert.match(html, /\.type-2 \{ font-family: Menlo, ui-monospace;/u);
+  });
 });
 
 describe("typography font settings", () => {
