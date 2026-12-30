@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.1 - Unreleased
+## 1.1.1 - 2026-12-30
 
 - **Fixed** warnings about external references, such as `` `@components/card.html` `` not existing, staying in the Problems panel and the DESIGN.md preview after the file was created, until DESIGN.md was edited. Creating, changing or deleting a file in the DESIGN.md folder, in VS Code or with another tool, now updates them.
 - **Fixed** a font family whose name ends like a generic family, such as `Microsoft Sans Serif` or `Noto Serif`, getting no `sans-serif` fallback in the DESIGN.md preview, so its sample fell back to the browser's serif font when the font wasn't installed.
