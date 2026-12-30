@@ -63,6 +63,15 @@ describe("findExternalReferences", () => {
     assert.equal(first.target, "components/button.html");
   });
 
+  it("needs an extension that starts with a letter, like the linter", () => {
+    const prose =
+      "`@angular/core@17.3`, `@config/.env`, `@a/card.html` and `@a/logo.mp4`";
+    assert.deepEqual(
+      findExternalReferences(prose).map(({ raw }) => raw),
+      ["@a/card.html", "@a/logo.mp4"],
+    );
+  });
+
   it("resolves only paths inside the DESIGN.md folder", () => {
     const base = path.resolve("/work/site");
     assert.equal(
@@ -158,6 +167,20 @@ describe("external reference findings on disk", () => {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, "<div></div>\n");
     assert.equal(missing(), 0);
+  });
+});
+
+describe("findings inside a referenced Markdown file", () => {
+  it("are reported on the reference to that file", () => {
+    const content =
+      "---\nname: Test\n---\n\nSee `@./docs/buttons.md` and `@gone.html`.\n";
+    const filePath = tempDesign({
+      "docs/buttons.md": "## Usage\n\nSee `@gone.html`.\n",
+    });
+    const located = analyze(content, { filePath })
+      .problems.filter((problem) => problem.rule === "broken-ref")
+      .map((problem) => content.slice(problem.start, problem.end));
+    assert.deepEqual(located, ["@./docs/buttons.md", "@gone.html"]);
   });
 });
 

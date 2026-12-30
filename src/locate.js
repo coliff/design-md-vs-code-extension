@@ -60,17 +60,26 @@ function findPair(map, key) {
   );
 }
 
-function findPathIn(doc, path) {
-  let node = doc.contents;
-  let pair = null;
-  for (const segment of path.split(".")) {
-    pair = findPair(node, segment);
-    if (!pair) {
-      return null;
+/**
+ * Find the pair for a token path split at its dots. A key can hold dots
+ * itself, such as the `0.5` in `spacing.0.5`, so each key may take several
+ * segments.
+ * @param {unknown} node
+ * @param {string[]} segments
+ * @returns {import("yaml").Pair | null}
+ */
+function findSegments(node, segments) {
+  for (let count = 1; count <= segments.length; count += 1) {
+    const pair = findPair(node, segments.slice(0, count).join("."));
+    const found =
+      pair && count < segments.length
+        ? findSegments(pair.value, segments.slice(count))
+        : pair;
+    if (found) {
+      return found;
     }
-    node = pair.value;
   }
-  return pair;
+  return null;
 }
 
 /**
@@ -83,7 +92,7 @@ function findPathIn(doc, path) {
  */
 function locatePath(text, path) {
   for (const { bodyStart, doc } of parseYamlSources(text)) {
-    const pair = findPathIn(doc, path);
+    const pair = findSegments(doc.contents, path.split("."));
     if (pair?.key?.range) {
       const [keyStart, keyEnd] = pair.key.range;
       const pairEnd = pair.value?.range ? pair.value.range[1] : keyEnd;
@@ -273,14 +282,21 @@ function fallbackRange(text) {
   return { start: 0, end: firstLineEnd === -1 ? text.length : firstLineEnd };
 }
 
-function locateReference(text, location, message) {
+/*
+ * A component using the same broken reference twice gets one finding for each,
+ * so each finding takes the first occurrence that `used` doesn't hold yet.
+ */
+function locateReference(text, location, { message, used }) {
   const ref = new RegExp(REFERENCE.source, "u").exec(message);
   if (ref) {
-    const index = text
-      .slice(location.keyStart, location.pairEnd)
-      .indexOf(ref[0]);
-    if (index !== -1) {
-      const start = location.keyStart + index;
+    const starts = [
+      ...text.slice(location.keyStart, location.pairEnd).matchAll(REFERENCE),
+    ]
+      .filter(([match]) => match === ref[0])
+      .map(({ index }) => location.keyStart + index);
+    const start = starts.find((item) => !used.has(item)) ?? starts[0];
+    if (start !== undefined) {
+      used.add(start);
       return { start, end: start + ref[0].length };
     }
   }
@@ -320,8 +336,8 @@ function locateMessage(text, finding) {
  * Map a linter finding to a text range.
  * @param {string} text
  * @param {{ path?: string, message: string, rule?: string }} finding
- * @param {Set<number>} [usedReferences] External references already located
- * in this lint run, so a reference written twice gets one finding on each.
+ * @param {Set<number>} [usedReferences] Starts of the references already
+ * located in this lint run, so one written twice gets one finding on each.
  * @returns {{ start: number, end: number }}
  */
 function locateFinding(text, finding, usedReferences = new Set()) {
@@ -333,7 +349,10 @@ function locateFinding(text, finding, usedReferences = new Set()) {
   }
   const location = finding.path && locatePath(text, finding.path);
   if (location) {
-    return locateReference(text, location, finding.message);
+    return locateReference(text, location, {
+      message: finding.message,
+      used: usedReferences,
+    });
   }
   return locateMessage(text, finding) || fallbackRange(text);
 }

@@ -212,3 +212,33 @@ describe("SECTION_ALIASES", () => {
     assert.deepEqual([...SECTION_ALIASES].toSorted(), specAliases().toSorted());
   });
 });
+
+describe("locating tokens and repeated references", () => {
+  it("finds a token whose name has a dot", () => {
+    const text = "---\nspacing:\n  0.5: 2px\n  lg:\n    1.5: 6px\n---\n";
+    for (const [tokenPath, key] of [
+      ["spacing.0.5", "0.5"],
+      ["spacing.lg.1.5", "1.5"],
+    ]) {
+      const { keyEnd, keyStart } = locatePath(text, tokenPath);
+      assert.equal(text.slice(keyStart, keyEnd), key);
+    }
+    assert.equal(locatePath(text, "spacing.0.7"), null);
+  });
+
+  it("locates a reference used twice in a component on each use", () => {
+    const text = doc.replace(
+      '"{colors.primary}"',
+      '"{colors.gone}"\n    textColor: "{colors.gone}"',
+    );
+    const finding = {
+      message: "Reference {colors.gone} does not resolve to any defined token.",
+      path: "components.button",
+    };
+    const used = new Set();
+    assert.deepEqual(
+      [1, 2].map(() => locateFinding(text, finding, used).start),
+      [text.indexOf("{colors.gone}"), text.lastIndexOf("{colors.gone}")],
+    );
+  });
+});

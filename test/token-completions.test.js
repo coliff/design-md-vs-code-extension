@@ -100,3 +100,24 @@ describe("hover with a duplicate key", () => {
     assert.match(contents.value, /#1a73e8/u);
   });
 });
+
+describe("completing in the middle of a reference", () => {
+  it("replaces the whole path and keeps one closing brace", () => {
+    for (const [end, insertText] of [
+      ['}"', "colors.primary"],
+      ['"', "colors.primary}"],
+    ]) {
+      const line = `    textColor: "{colors.on-primary${end}`;
+      const text = [...tokens, line, "---", ""].join("\n");
+      const [item] = provider.provideCompletionItems(
+        documentFor(text),
+        positionOf(text, '"{colors.on'),
+      );
+      assert.equal(item.insertText, insertText);
+      assert.equal(
+        line.slice(item.range.start.character, item.range.end.character),
+        "colors.on-primary",
+      );
+    }
+  });
+});

@@ -14,6 +14,7 @@ const { SNIPPETS, typedSnippetPrefix } = require("./snippets");
 
 const SELECTOR = { language: "markdown", pattern: "**/DESIGN.md" };
 const OPEN_REFERENCE = /\{(?<partial>[\w.-]*)$/u;
+const REFERENCE_REST = /^(?<rest>[\w.-]*)(?<brace>\}?)/u;
 
 /**
  * The tokens defined in a document. While the YAML can't be read, e.g. right
@@ -44,19 +45,19 @@ const completionProvider = {
     if (!isInTokens(text, offset)) {
       return undefined;
     }
-    const linePrefix = document
-      .lineAt(position.line)
-      .text.slice(0, position.character);
-    const match = OPEN_REFERENCE.exec(linePrefix);
+    const line = document.lineAt(position.line).text;
+    const match = OPEN_REFERENCE.exec(line.slice(0, position.character));
     if (!match) {
       return undefined;
     }
+    // Replace the whole path, also when the cursor is in the middle of it.
+    const { brace, rest } = REFERENCE_REST.exec(
+      line.slice(position.character),
+    ).groups;
     const replaceRange = new vscode.Range(
       position.translate(0, -match.groups.partial.length),
-      position,
+      position.translate(0, rest.length),
     );
-    const hasClosingBrace =
-      document.lineAt(position.line).text.charAt(position.character) === "}";
     return [...symbolTableFor(document, position.line)].map(([path, value]) => {
       const isColor = value?.type === "color";
       const item = new vscode.CompletionItem(
@@ -69,7 +70,7 @@ const completionProvider = {
       if (isColor) {
         item.documentation = value.hex;
       }
-      item.insertText = hasClosingBrace ? path : `${path}}`;
+      item.insertText = brace ? path : `${path}}`;
       item.range = replaceRange;
       return item;
     });

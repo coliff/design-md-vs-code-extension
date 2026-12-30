@@ -6,6 +6,13 @@
 - **Fixed** a font family whose name ends like a generic family, such as `Microsoft Sans Serif` or `Noto Serif`, getting no `sans-serif` fallback in the DESIGN.md preview, so its sample fell back to the browser's serif font when the font wasn't installed.
 - **Fixed** **New DESIGN.md File** always creating the file in the first folder of a multi-root workspace. It now asks which folder to use.
 - **Fixed** **New DESIGN.md File** failing with a generic error in a folder that can't be written to. It now says why the file couldn't be created.
+- **Fixed** a font family with a word that starts with a digit, such as `Source Sans 3` or `Press Start 2P`, being ignored by the DESIGN.md preview, along with its fallback.
+- **Fixed** choosing a token completion with the cursor in the middle of a reference, such as `{colors.pri|mary}`, leaving the rest of the old name behind. The whole reference is now replaced.
+- **Fixed** problems about a token whose name has a dot, such as `0.5` under `spacing`, being shown on the first line. They're now shown on the token.
+- **Fixed** a broken reference used twice in one component having both of its problems shown on the first use. Each use now gets its own.
+- **Fixed** problems about a reference inside a referenced Markdown file, such as `` `@docs/buttons.md` ``, being shown on the first line. They're now shown on the reference to that file.
+- **Fixed** package versions in the prose, such as `` `@angular/core@17.3` ``, being shown as links to a file.
+- **Fixed** numbers in the front matter table of VS Code's Markdown preview losing their trailing zeros, such as `version: 1.0` being shown as `1`.
 
 ## 1.1.0 - 2026-12-19
 

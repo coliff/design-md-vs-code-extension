@@ -76,6 +76,18 @@ const GENERIC_FAMILIES = new Set([
 ]);
 
 /**
+ * Quote a family name with a word that starts with a digit, such as "Source
+ * Sans 3". CSS drops the whole declaration when such a name isn't quoted.
+ * @param {string} name
+ * @returns {string}
+ */
+function quoteFamily(name) {
+  return /(?:^|\s)-?\p{Nd}/u.test(name) && !/["']/u.test(name)
+    ? `"${name}"`
+    : name;
+}
+
+/**
  * Sanitize a font family list and add a generic fallback, so a font that is
  * not installed falls back to sans-serif rather than the browser's serif.
  * Letters from any script are kept, so names such as "Söhne" or "游ゴシック"
@@ -97,6 +109,7 @@ function cssFontFamily(family) {
     .split(",")
     .map((name) => name.trim())
     .filter(Boolean)
+    .map(quoteFamily)
     .join(", ");
   if (!safe) {
     return "";

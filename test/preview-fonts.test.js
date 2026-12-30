@@ -69,6 +69,26 @@ typography:
     assert.match(html, /\.type-1 \{ font-family: Noto Serif, sans-serif;/u);
     assert.match(html, /\.type-2 \{ font-family: Menlo, ui-monospace;/u);
   });
+
+  it("quotes a family name with a word that starts with a digit", () => {
+    const html = render(`---
+name: Test
+typography:
+  body:
+    fontFamily: Source Sans 3
+  heading:
+    fontFamily: "'Exo 2', Press Start 2P, Inter, serif"
+---
+`);
+    assert.match(
+      html,
+      /\.type-0 \{ font-family: "Source Sans 3", sans-serif;/u,
+    );
+    assert.match(
+      html,
+      /\.type-1 \{ font-family: 'Exo 2', "Press Start 2P", Inter, serif;/u,
+    );
+  });
 });
 
 describe("typography font settings", () => {

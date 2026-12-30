@@ -161,6 +161,21 @@ function removeDuplicateKeys(doc) {
   });
 }
 
+/**
+ * Show numbers as they are written, such as `1.0` or `1.50`, rather than as
+ * the `1` or `1.5` they are read as.
+ * @param {import("yaml").Document} doc
+ */
+function keepWrittenNumbers(doc) {
+  visit(doc, {
+    Scalar(key, node) {
+      if (key !== "key" && typeof node.value === "number" && node.source) {
+        node.value = node.source;
+      }
+    },
+  });
+}
+
 function parseYaml(source) {
   try {
     const doc = parseDocument(source, { uniqueKeys: false });
@@ -170,6 +185,7 @@ function parseYaml(source) {
     if (isMap(doc.contents)) {
       removeDuplicateKeys(doc);
     }
+    keepWrittenNumbers(doc);
     return { data: doc.toJS() };
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
