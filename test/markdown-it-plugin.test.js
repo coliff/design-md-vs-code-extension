@@ -167,3 +167,15 @@ colors:
     assert.match(html, /&lt;\/style&gt;/u);
   });
 });
+
+describe("front matter numbers", () => {
+  it("are shown as they are written", () => {
+    const html = renderFrontMatter(
+      "version: 1.0\nspacing:\n  0.5: 2\n  ratio: 1.50\n",
+    );
+    for (const text of ["1.0", "2", "1.50"]) {
+      assert.ok(html.includes(`<code>${text}</code>`), html);
+    }
+    assert.ok(html.includes('<th scope="row">0.5</th>'), html);
+  });
+});

@@ -7,9 +7,11 @@ const { getFrontMatter, parseBody } = require("./yaml-sources");
  * An inline code span whose whole content is `@<path>[#<fragment>]`, where
  * the path has no whitespace and ends in a file extension, such as
  * `@components/button.html#button-primary`. `@media` or `@scope/package`
- * have no extension, so they are not references.
+ * have no extension, so they are not references. Like in the linter, an
+ * extension starts with a letter, so `@scope/package@1.2` is not one either.
  */
-const CODE_SPAN = /`(?<raw>@(?<target>[^\s`#]+\.[\da-z]+)(?:#[^\s`]+)?)`/giu;
+const CODE_SPAN =
+  /`(?<raw>@(?<target>[^\s`#]*[^\s`#/]\.[a-z][\da-z]*)(?:#[^\s`]+)?)`/giu;
 
 /**
  * The line ranges of fenced and indented code blocks, where a code span is
@@ -111,21 +113,44 @@ function canAffectReferences(documentPath, changedPath) {
 const EXTERNAL_REFERENCE_MESSAGE = /^External reference `(?<raw>@[^`]+)`/u;
 
 /**
+ * Find the reference to the Markdown file a finding is about. The linter also
+ * checks the references inside a referenced Markdown file, and gives that
+ * file, such as `docs/buttons.md#Usage`, as the finding's path.
+ * @param {Array<{ target: string, start: number, end: number }>} references
+ * @param {string | undefined} findingPath
+ * @returns {{ start: number, end: number } | undefined}
+ */
+function referenceToSource(references, findingPath) {
+  return references.find(({ target }) => {
+    const file = path.posix.normalize(target);
+    return findingPath === file || findingPath?.startsWith(`${file}#`);
+  });
+}
+
+/**
  * Find the external reference a `broken-ref` finding is about. The linter
  * reports a reference written twice once for each, in order, so each finding
- * takes the first occurrence that `used` doesn't hold yet.
+ * takes the first occurrence that `used` doesn't hold yet. A finding about a
+ * reference inside a referenced Markdown file is shown on the reference to
+ * that file.
  * @param {string} text
- * @param {{ message: string }} finding
+ * @param {{ message: string, path?: string }} finding
  * @param {Set<number>} used Starts of the occurrences already reported.
  * @returns {{ start: number, end: number } | null}
  */
 function locateExternalReference(text, finding, used) {
   const raw = EXTERNAL_REFERENCE_MESSAGE.exec(finding.message)?.groups.raw;
-  const reference =
-    raw &&
-    findExternalReferences(text).find(
-      (item) => item.raw === raw && !used.has(item.start),
-    );
+  if (!raw) {
+    return null;
+  }
+  const references = findExternalReferences(text);
+  const source = referenceToSource(references, finding.path);
+  if (source) {
+    return { end: source.end, start: source.start };
+  }
+  const reference = references.find(
+    (item) => item.raw === raw && !used.has(item.start),
+  );
   if (!reference) {
     return null;
   }
