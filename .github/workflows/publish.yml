@@ -50,4 +50,4 @@ jobs:
         run: npx vsce publish --oidc --packagePath extension.vsix --skip-duplicate
 
       - name: Publish to Open VSX
-        run: npx --yes ovsx@1.4.0 publish extension.vsix --trusted-publishing --skip-duplicate
+        run: npx --yes ovsx@1.5.0 publish extension.vsix --trusted-publishing --skip-duplicate
